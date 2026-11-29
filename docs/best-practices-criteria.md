@@ -121,8 +121,8 @@ The [passing criteria](https://www.bestpractices.dev/en/criteria/0), 67 in all.
 
 | Criterion | Req | N/A | URL | Answer and evidence |
 | --- | --- | --- | --- | --- |
-| `static_analysis` | MUST | yes | no | **Check**: Met while CodeQL's default setup runs; the ruleset the template's `tools/Set-RepositoryBaseline.ps1` writes then blocks a pull request that adds an alert ([assurance-case.md](assurance-case.md), Evidence). |
-| `static_analysis_common_vulnerabilities` | SUGGESTED | yes | no | **Check**: CodeQL's security queries, while its default setup runs. |
+| `static_analysis` | MUST | yes | no | **Check**: Met while `.github/workflows/codeql.yml` runs CodeQL; the ruleset the template's `tools/Set-RepositoryBaseline.ps1` writes then blocks a pull request that adds an alert ([assurance-case.md](assurance-case.md), Evidence). |
+| `static_analysis_common_vulnerabilities` | SUGGESTED | yes | no | **Check**: CodeQL's `security-extended` queries, while `.github/workflows/codeql.yml` runs them. |
 | `static_analysis_fixed` | MUST | yes | no | **Check**: Met when no confirmed finding of medium or higher severity is open: Security > Code scanning with `tool:CodeQL` shows none, and Scorecard's alerts there are posture checks, not code findings. Name any finding dismissed as won't fix. List the closed alerts by reason (Security > Code scanning with `tool:CodeQL is:closed`) and name each one closed as won't fix with its rationale; write 'none dismissed' only when there is none. |
 | `static_analysis_often` | SUGGESTED | yes | no | **Check**: Met while CodeQL runs on every pull request; Scorecard also runs on every push to the default branch and weekly. |
 | `dynamic_analysis` | SUGGESTED | no | no | **Check**: Met while `AGENTS.md`'s Landing section says `release: tag` or `release: tag+release`, since `.github/workflows/tag-release.yml` then runs CI's tests again on each release's commit before it tags it, and CI fails below 80% of the branches, which the criterion counts as dynamic analysis ([ADR-0026](decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md)). |
@@ -140,7 +140,7 @@ The [silver criteria](https://www.bestpractices.dev/en/criteria/1), 55 in all.
 | --- | --- | --- | --- | --- |
 | `achieve_passing` | MUST | no | no | **Check**: the site sets it once the passing level is earned. |
 | `contribution_requirements` | MUST | no | yes | **Met**: [CONTRIBUTING.md](../CONTRIBUTING.md) says what a change must do and when a pull request is acceptable, and that [AGENTS.md](../AGENTS.md) is the index of the conventions, with `.editorconfig`. |
-| `dco` | SHOULD | no | yes | **Unmet**: the template asks for no `Signed-off-by` line ([ADR-0023](decisions/project-template/0023-a-project-ships-the-documents-the-best-practices-silver-level-asks-for.md)). |
+| `dco` | SHOULD | no | yes | **Unmet** by choice: the template asks for a `Signed-off-by` line only where the `contributions` answer is `open`, and here it is `curated` ([ADR-0053](decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md)). |
 | `governance` | MUST | no | yes | **Met**: [GOVERNANCE.md](../GOVERNANCE.md). |
 | `code_of_conduct` | MUST | no | yes | **Met**: [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md), the Contributor Covenant 2.1. |
 | `roles_responsibilities` | MUST | no | yes | **Check**: [GOVERNANCE.md](../GOVERNANCE.md), Roles; Met once its Who column names the maintainers; it ships as 'The repository's owners', so leave it `?` until the project fills the names in. |
@@ -182,7 +182,7 @@ The [silver criteria](https://www.bestpractices.dev/en/criteria/1), 55 in all.
 | `build_repeatable` | MUST | yes | no | **Check**: N/A when no build occurs; otherwise Met once two builds of one commit are shown to match. |
 | `installation_common` | MUST | yes | no | **Check**: Met with the ecosystem's usual way to install, such as a package manager; N/A when nothing is installed. |
 | `installation_standard_variables` | MUST | yes | no | **N/A**: it applies only to an installer that writes files where users choose. |
-| `installation_development_quick` | MUST | yes | no | **Met**: [CONTRIBUTING.md](../CONTRIBUTING.md) names the prerequisites, the one command that sets up a clone, and the build and test commands. |
+| `installation_development_quick` | MUST | yes | no | **Met**: [CONTRIBUTING.md](../CONTRIBUTING.md) names the prerequisites, the commands that set up a clone, and the build and test commands. |
 | `external_dependencies` | MUST | yes | yes | **Check**: `package.json` and its lock file. |
 | `dependency_monitoring` | MUST | yes | no | **Check**: Dependabot (`.github/dependabot.yml`) and its alerts, which the template's `tools/Set-RepositoryBaseline.ps1` turns on; Security > Dependabot shows the open ones. |
 | `updateable_reused_components` | MUST | yes | no | **Met**: dependencies are pinned and moved by reviewed updates that Dependabot proposes, with actions pinned to a full commit SHA. |
@@ -216,7 +216,7 @@ The [silver criteria](https://www.bestpractices.dev/en/criteria/1), 55 in all.
 
 | Criterion | Req | N/A | URL | Answer and evidence |
 | --- | --- | --- | --- | --- |
-| `static_analysis_common_vulnerabilities` | MUST | yes | no | **Check**: CodeQL's security queries, while its default setup runs. |
+| `static_analysis_common_vulnerabilities` | MUST | yes | no | **Check**: CodeQL's `security-extended` queries, while `.github/workflows/codeql.yml` runs them. |
 | `dynamic_analysis_unsafe` | MUST | yes | no | **N/A**: it applies only to code in a memory-unsafe language, such as C or C++. |
 
 ## Gold
@@ -230,15 +230,15 @@ The [gold criteria](https://www.bestpractices.dev/en/criteria/2), 23 in all.
 | `achieve_silver` | MUST | no | no | **Check**: the site sets it once the silver level is earned. |
 | `bus_factor` | MUST | no | yes | **Person**: two or more people who could carry the project on; Unmet with one maintainer, which keeps gold from being earned. |
 | `contributors_unassociated` | MUST | no | yes | **Person**: at least two significant contributors from different organizations. |
-| `copyright_per_file` | MUST | no | no | **Met**: CI runs `.template/Test-FileHeaders.ps1`, which fails a source file without the copyright line; `-Fix` adds it ([ADR-0027](decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md)). |
-| `license_per_file` | MUST | no | no | **Met**: CI runs `.template/Test-FileHeaders.ps1`, which fails a source file without `SPDX-License-Identifier: Apache-2.0`; `-Fix` adds it ([ADR-0027](decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md)). |
+| `copyright_per_file` | MUST | no | no | **Met**: CI runs `.template/Test-FileHeaders.ps1`, which fails a source file without the copyright line; `-Fix` adds it ([ADR-0027](decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md)). The scripts the template owns, in `.template/`, `build/`, `.claude/hooks/` and `.githooks/`, carry the template's own copyright line ([ADR-0038](decisions/project-template/0038-the-templates-scripts-carry-the-templates-copyright-and-license.md)). |
+| `license_per_file` | MUST | no | no | **Met**: CI runs `.template/Test-FileHeaders.ps1`, which fails a source file without `SPDX-License-Identifier: Apache-2.0`; `-Fix` adds it ([ADR-0027](decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md)). The scripts the template owns carry the template's `SPDX-License-Identifier: MIT` ([ADR-0038](decisions/project-template/0038-the-templates-scripts-carry-the-templates-copyright-and-license.md)). |
 
 ### Change Control
 
 | Criterion | Req | N/A | URL | Answer and evidence |
 | --- | --- | --- | --- | --- |
 | `repo_distributed` | MUST | no | no | **Met**: Git; autofill. |
-| `small_tasks` | MUST | no | yes | **Check**: Met while open issues carry the `good first issue` label that [CONTRIBUTING.md](../CONTRIBUTING.md) names. When no open issue carries the label (a healthy project may have none), file one real small task with it, or answer Unmet; never Met without one. |
+| `small_tasks` | MUST | no | yes | **Unmet**: the project takes no outside code yet, as its `contributions` answer, `curated`, and [README.md](../README.md) say, so it offers no small tasks for new contributors and uses no `good first issue` label ([ADR-0052](decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md), [ADR-0058](decisions/project-template/0058-a-projects-contribution-policy-is-cited-from-its-readme.md)). It is Met once the answer is `open` and open issues carry that label. |
 | `require_2FA` | MUST | no | no | **Person**: the GitHub organization requires two-factor authentication; only an owner can set and confirm it. Autofill's answer ('GitHub requires 2FA as of March 2023') is not evidence of the organization's own setting: an owner confirms it, and it stays Unmet until then. |
 | `secure_2FA` | SHOULD | no | no | **Person**: the organization allows only secure two-factor methods. Autofill's answer ('GitHub requires 2FA as of March 2023') is not evidence of the organization's own setting: an owner confirms it, and it stays Unmet until then. |
 
@@ -279,9 +279,10 @@ level to expect is known up front:
 - `access_continuity` (silver MUST): a second owner of the GitHub organization, as [GOVERNANCE.md](../GOVERNANCE.md#continuity) says. With one maintainer, silver stops below 100% here, whatever else is met.
 - `bus_factor` (silver SHOULD, gold MUST) and `two_person_review` (gold MUST): a second maintainer; NCode Review's approval is a bot's, not a person's.
 - `contributors_unassociated` (gold MUST): two significant contributors from different organizations.
+- `small_tasks` (gold MUST): unmet while the `contributions` answer isn't `open`: the project takes no outside code yet, so it offers no small tasks to new contributors.
 - `require_2FA` (gold MUST) and `secure_2FA` (gold SHOULD): the GitHub organization requires two-factor authentication, with secure methods only; only an owner can confirm it. Autofill's answer ('GitHub requires 2FA as of March 2023') is not evidence of the organization's own setting: an owner confirms it, and it stays Unmet until then.
 - `security_review` (gold MUST): a security review in the last five years, recorded in [assurance-case.md](assurance-case.md#security-reviews).
-- `dco` (silver SHOULD): unmet by choice: the template asks for no `Signed-off-by` line.
+- `dco` (silver SHOULD): unmet by choice: the template asks for a `Signed-off-by` line only where the `contributions` answer is `open`.
 
 The Gap rows are the rest: each stays Unmet until the project, or a later template version, closes it.
 
@@ -326,7 +327,7 @@ RULES
 - Answer Met only when the repository, its Security tab, its releases or its issues show it. Put the evidence in the justification as a link, https://github.com/OWNER/REPO/blob/main/<path>#L<line> where you know the line. If you can't verify a criterion, leave it "?" and list it. Never guess.
 - Use N/A only where the form offers it and the criterion's own N/A condition is true.
 - Answer Unmet for each criterion the map marks Gap, with the map's reason.
-- Only a person can meet these, so mark them Unmet unless I say otherwise: access_continuity, bus_factor, contributors_unassociated, two_person_review, dco (unless the repository requires Signed-off-by), security_review, and require_2FA and secure_2FA (unless I confirm the organization's settings).
+- Only a person can meet these, so mark them Unmet unless I say otherwise: access_continuity, bus_factor, contributors_unassociated, two_person_review, dco, security_review, and require_2FA and secure_2FA (unless I confirm the organization's settings).
 - Ask me once to confirm the organization's two-factor setting. Autofill's saved `require_2FA` Met ('GitHub requires 2FA as of March 2023') is not evidence of it: set Unmet unless I confirm.
 - Read the criterion map with `get_page_text` on the blob page; the browser JavaScript tool can't read raw.githubusercontent.com.
 - Before saving each level, show me a table of criterion, answer and evidence, grouped into: from ANSWERS, from the map that you verified, and left open, and the SUGGESTED criteria still left '?': they keep the level below 100% although they aren't MUST. List the MUST criteria that keep that level from being earned. Save only after I say "go". Never claim a level: report what the site shows.

@@ -18,6 +18,8 @@ offers. Every document in `docs/` has a line here.
 - [designs/](designs/_template.md): design documents for work bigger than one plan, started from
   [designs/_template.md](designs/_template.md). Each keeps its status current, and its decisions become records in
   `decisions/` as its phases land.
+- [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
+  request and answering a claim, which the maintainers post word for word.
 
 ## Rules
 
