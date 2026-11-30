@@ -11,9 +11,12 @@
     release's commit, and on Windows it throws the winget command for the same release (winget install --id
     jasongin.nvs -e --version 1.7.1). Then adds a block, between the markers
     "# >>> nvs (project-template) >>>" and "# <<< nvs (project-template) <<<", to ~/.bashrc (bash, including Git Bash)
-    and to the PowerShell profile for all hosts. A file that already holds the marker is left alone, and so is a
-    PowerShell profile that already names nvs.ps1 (the Windows installer's own line), so running it again changes
-    nothing. Last, it installs the Node.js version named in the project's .node-version and links it as the default.
+    and to the PowerShell profile for all hosts. The bash block loads nvs.sh; the PowerShell block makes nvs.ps1 the nvs
+    command, never dot-sourcing it, since nvs.ps1 takes nvs's arguments and, run without any, opens nvs's interactive
+    menu. In a file that holds both markers, it replaces the lines between them with the block's when they differ; a
+    file that holds only the first marker, and a PowerShell profile that names nvs.ps1 outside the markers (the Windows
+    installer's own line), are left alone, so running it again changes nothing. Last, it installs the Node.js version
+    named in the project's .node-version, through nvs.ps1 as the nvs command, and links it as the default.
     Each step prints one line saying what it did or that it was already set up.
     Use-Node.ps1, use-node.sh and install-nvs.sh in this folder share the nvs home lookup, because each script runs on
     its own; change them together. The winget --version and install-nvs.sh's NVS_TAG name the same nvs release.
@@ -71,10 +74,24 @@ if (-not (Test-Path -LiteralPath $nvsScript)) {
     "Installed nvs in $NvsHome."
 }
 
-# 2. Appends a block to a file unless the file already holds the marker; says which.
+# 2. Appends a block to a file; in a file that holds both markers, replaces the lines between them with the block's when
+# they differ, and leaves a file that holds only the first marker alone; says which.
 function Add-Block {
     param([string]$Path, [string]$Text)
-    if ((Test-Path -LiteralPath $Path) -and [IO.File]::ReadAllText($Path).Contains($marker)) {
+    $current = if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path) } else { '' }
+    $start = $current.IndexOf($marker)
+    $end = if ($start -ge 0) { $current.IndexOf($markerEnd, $start) } else { -1 }
+    if ($end -ge 0) {
+        $end += $markerEnd.Length
+        if (($current.Substring($start, $end - $start) -replace '\r\n', "`n") -ceq $Text) {
+            "Already set up: $Path"
+            return
+        }
+        [IO.File]::WriteAllText($Path, $current.Substring(0, $start) + $Text + $current.Substring($end), [Text.UTF8Encoding]::new($false))
+        "Updated the nvs block in $Path"
+        return
+    }
+    if ($start -ge 0) {
         "Already set up: $Path"
         return
     }
@@ -102,7 +119,7 @@ else {
     $profileBlock = @(
         $marker
         '$env:NVS_HOME = ''' + ($NvsHome -replace "'", "''") + ''''
-        'if (Test-Path "$env:NVS_HOME/nvs.ps1") { . "$env:NVS_HOME/nvs.ps1" }'
+        'if (Test-Path "$env:NVS_HOME/nvs.ps1") { Set-Alias nvs "$env:NVS_HOME/nvs.ps1" }'
         $markerEnd
     ) -join "`n"
     Add-Block -Path $ProfilePath -Text $profileBlock
@@ -114,9 +131,12 @@ $versionFile = Join-Path $PSScriptRoot '../.node-version'
 if (-not (Test-Path -LiteralPath $versionFile)) { "No .node-version at $versionFile; installed no Node.js."; return }
 $version = ([IO.File]::ReadAllLines($versionFile) | Select-Object -First 1).Trim()
 $env:NVS_HOME = $NvsHome
-. $nvsScript
+# nvs.ps1 takes nvs's arguments, and run without any it opens nvs's interactive menu: it is the nvs command here.
+Set-Alias -Name nvs -Value $nvsScript
+$global:LASTEXITCODE = 0
 nvs add $version
 if (-not $? -or $LASTEXITCODE) { throw "nvs add $version failed." }
+$global:LASTEXITCODE = 0
 nvs link $version
 if (-not $? -or $LASTEXITCODE) { throw "nvs link $version failed." }
 "Installed Node.js $version with nvs and linked it as the default."
