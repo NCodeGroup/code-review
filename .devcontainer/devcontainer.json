@@ -1,0 +1,11 @@
+{
+  "name": "code-review",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/powershell:2.0.4": {}
+  },
+  "remoteUser": "vscode",
+  "postCreateCommand": "pwsh -NoProfile -File .template/Initialize-DevContainer.ps1"
+}
