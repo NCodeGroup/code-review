@@ -941,7 +941,7 @@ function Get-GitHooksSetup {
 function Get-AttributionCheckNote([object[]]$Changes) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'deleted' -and $_.File -eq '.template/Test-CommitAttribution.ps1' })) { return }
     ''
-    'The template no longer has the Commit attribution check or the .githooks/commit-msg hook (the template''s ADR-0018). If the default branch''s ruleset or branch protection requires a check named "Commit attribution", remove it from the required checks, or every pull request waits for a check that never reports: on GitHub in Settings > Rules > Rulesets, or for a "Protect main" ruleset tools/Set-RepositoryBaseline.ps1 made, by running it again from the template''s clone with -RequireChecks naming the checks to keep, such as -RequireChecks ''build-and-test''.'
+    'The template no longer has the Commit attribution check or the .githooks/commit-msg hook (the template''s ADR-0018). If the default branch''s ruleset or branch protection requires a check named "Commit attribution", remove it from the required checks, or every pull request waits for a check that never reports: on GitHub in Settings > Rules > Rulesets, or for a "Protect main" ruleset tools/Set-RepositoryBaseline.ps1 made, by running it again from the template''s clone, which drops a required check no workflow on the default branch names.'
     $hooksDir = git rev-parse --path-format=absolute --git-path hooks
     $hooksRel = git rev-parse --git-path hooks
     $callers = @()
@@ -964,6 +964,13 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     "  2. Turn the default setup off: gh api -X PATCH repos/$slug/code-scanning/default-setup -f state=not-configured. Where the organization's security configuration sets code scanning, an owner first sets it to 'Enabled with advanced setup allowed'."
     '  3. Re-run the pull request''s failed Analyze jobs.'
     "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
+}
+
+# After every update of a project with a GitHub origin, the command that brings the repository's GitHub settings up to this template version: $Repository is the origin's Owner/Name. The script reads the default branch's .copier-answers.yml, AGENTS.md and workflows, so the command needs no other argument (the template's ADR-0068). Nothing when the origin is not on GitHub.
+function Get-BaselineNote([string]$Repository) {
+    if (-not $Repository) { return }
+    ''
+    "Once this update merges, bring the repository's GitHub settings up to this template version: from the template's clone, run tools/Set-RepositoryBaseline.ps1 -Repo $Repository. It reads the default branch's .copier-answers.yml, AGENTS.md and workflows, so it needs no other argument (the template's ADR-0068, in docs/decisions/project-template/)."
 }
 
 # README.md is the project's, so an update that adds the dev container prints the paragraph that points to it, unless
@@ -1257,6 +1264,32 @@ function Test-PackageValidationBaseline {
     if ((Test-Path -LiteralPath Directory.Build.props -PathType Leaf) -and (Get-Content -LiteralPath Directory.Build.props -Raw) -match 'PackageValidationBaselineVersion') { return $true }
     $root = (Get-Location).ProviderPath
     @(Get-ChildItem -LiteralPath . -Filter *.csproj -File -Recurse -ErrorAction SilentlyContinue | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])(bin|obj|node_modules|artifacts|\.git|\.claude)[\\/]' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'PackageValidationBaselineVersion' }).Count -gt 0
+}
+
+# Whether the project is pre-release (ADR-0015), as .template/Get-PlanState.ps1 reads it: the last "- pre-release:" line
+# of AGENTS.md's Landing section says untracked, in backticks or double quotes and by its first word, and no tag merged
+# into HEAD is a stable version, v1.2.3 or 1.2.3 with a major version of 1 or more. A pre-release project sets no
+# package validation baseline before its first stable release (ADR-0157).
+# When git can't list the tags, it returns $false, so the baseline is still named.
+# tools/adopt/Adoption.psm1 in the template has a deliberate copy of this function, not shared code: this script runs on
+# its own, from an older template's copy. Change both together; tests/Test-LibraryRelease.ps1 keeps the two equal.
+function Test-PreReleaseProject {
+    if (-not (Test-Path -LiteralPath AGENTS.md -PathType Leaf)) { return $false }
+    $value = 'tracked'
+    $inLanding = $false
+    foreach ($line in Get-Content -LiteralPath AGENTS.md) {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- pre-release:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    if ($value -ne 'untracked') { return $false }
+    $tags = @(git tag --list --merged HEAD 2>$null)
+    if ($LASTEXITCODE) { return $false }
+    -not @($tags | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
 }
 
 # A deliberate copy of tools/adopt/Adoption.psm1's Update-VersionFile: change both, or tests\Test-LibraryRelease.ps1 fails.
@@ -1783,9 +1816,10 @@ try {
         ''
         '.github/workflows/publish.yml doesn''t call .github/workflows/release-provenance.yml or .github/workflows/raise-baseline.yml, or both, which no longer start on workflow_run, since GitHub starts none for the run tag-release.yml starts: until it calls each, no release gets the provenance or the baseline pull request the missing one makes. Add the provenance and baseline jobs of the template''s publish.yml (the template''s ADR-0151). To attest an earlier release while its Publish packages run''s artifact is kept (14 days): gh workflow run release-provenance.yml -f tag=<tag> -f run-id=<run id>'
     }
-    # A library without a package validation baseline (ADR-0147): name the published version to set.
+    # A library without a package validation baseline (ADR-0147): name the published version to set, except in a
+    # pre-release project, which sets none before its first stable release (ADR-0157).
     if ((Get-Answer 'nuget_package') -eq 'true') {
-        if (-not (Test-PackageValidationBaseline)) {
+        if (-not (Test-PackageValidationBaseline) -and -not (Test-PreReleaseProject)) {
             foreach ($published in @(Get-PublishedPackageVersion)) {
                 Write-Warning "$($published.Id) is published on nuget.org at $($published.Version). The template now validates every pack against the last published package (ADR-0147): set <PackageValidationBaselineVersion>$($published.Version)</PackageValidationBaselineVersion> in Directory.Build.props after the import, or in the project's file."
             }
@@ -1835,6 +1869,7 @@ try {
 
     Get-AttributionCheckNote $changes
     Get-CodeQLWorkflowNote $changes $originRepository
+    Get-BaselineNote $originRepository
     Get-DevContainerNote $changes
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
