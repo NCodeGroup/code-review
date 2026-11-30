@@ -138,7 +138,7 @@ Do these for each repository, in order, after section 1.
 - **Who:** an admin of the repository (`repo`).
 - **Where:** an up-to-date clone of NCodeGroup/project-template (run `git pull` first).
 - **Do:**
-  - Only once 2.1 to 2.3 are on the default branch, run `.\tools\Set-RepositoryBaseline.ps1 -Repo <name> -WhatIf`, with the `-RequireChecks` value project-template's [Run the Baseline](https://github.com/NCodeGroup/project-template/blob/main/docs/adopt.md#21-run-the-baseline) gives, then without `-WhatIf`.
+  - Only once 2.1 to 2.3 are on the default branch, run `.\tools\Set-RepositoryBaseline.ps1 -Repo <owner>/<name> -WhatIf`, then without `-WhatIf`. It needs no other argument: it requires the checks the default branch's `.copier-answers.yml` and workflows imply, as project-template's [Run the Baseline](https://github.com/NCodeGroup/project-template/blob/main/docs/adopt.md#21-run-the-baseline) and [ADR-0068](decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md) say.
   - It reads the default branch's `code-review.yml` and the environment secret before it requires anything. With `approve: true`, a non-empty `approver-private-key` and the secret, it requires one approval, of the last push, and prints "NCode Review approves as the NCode Review Approver, which can write, so the ruleset requires one approval, of the last push". Without the secret it prints that the environment has no `NCODE_REVIEW_APPROVER_PRIVATE_KEY` and requires no approval for it.
   - It also creates the `pull_request_target` event policy a public repository needs from 2026-12-02.
   - For NCodeGroup/code-review, which reviews itself with a released pin, the order is:
