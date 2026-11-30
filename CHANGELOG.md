@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The repository follows project-template v0.153.0: it gains a dev container, `.devcontainer/devcontainer.json`, which `CONTRIBUTING.md` and `README.md` name; CI's `Markdown checks` job, which fails on a relative link or heading anchor that points nowhere; and `.github/workflows/dependency-review.yml`, which fails a pull request that adds a dependency with a known vulnerability of moderate severity or above, as `docs/assurance-case.md` says. `AGENTS.md`'s Landing section sets `merge: person`, the template's new key, so a person still merges every pull request, and the workflow commands recommend no merge while an Actions run on the default branch's newest commit has failed ([project-template ADR-0067](docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
 
+- The repository follows project-template v0.154.0: `.template/Update-Project.ps1` ends an update with the command that brings the repository's GitHub settings up to the new version, `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, which requires the checks the default branch's `.copier-answers.yml` and workflows imply, so `docs/setup.md`'s Require the Approval step runs it with no `-RequireChecks`; CI's `Markdown checks` job leaves out Markdown files under a `vendor/` folder ([#263](https://github.com/NCodeGroup/code-review/issues/263), [project-template ADR-0068](docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+
 ## [1.7.0] - 2026-11-27
 
 ### Added
