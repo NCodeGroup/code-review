@@ -768,7 +768,7 @@ Bedrock key works.
 
 ## Project
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to set up, build, test and propose a change.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to set up, build, test and propose a change; the dev container, [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json), sets up a GitHub Codespace or VS Code's Dev Containers with the tools it needs.
 - [SECURITY.md](SECURITY.md): how to report a vulnerability privately.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [GOVERNANCE.md](GOVERNANCE.md) and [ROADMAP.md](ROADMAP.md): how we work together, who decides, and where the project is going.
 - [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.
