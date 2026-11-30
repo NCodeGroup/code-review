@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `README.md` and `CONTRIBUTING.md` state the contribution policy, `curated`: issues and discussion are welcome, and code is by invitation while the design settles; `docs/replies.md` holds the replies the maintainers post, and the repository follows project-template v0.145.0 ([#258](https://github.com/NCodeGroup/code-review/issues/258)).
 
+- The repository follows project-template v0.153.0: it gains a dev container, `.devcontainer/devcontainer.json`, which `CONTRIBUTING.md` and `README.md` name; CI's `Markdown checks` job, which fails on a relative link or heading anchor that points nowhere; and `.github/workflows/dependency-review.yml`, which fails a pull request that adds a dependency with a known vulnerability of moderate severity or above, as `docs/assurance-case.md` says. `AGENTS.md`'s Landing section sets `merge: person`, the template's new key, so a person still merges every pull request, and the workflow commands recommend no merge while an Actions run on the default branch's newest commit has failed ([project-template ADR-0067](docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
+
 ## [1.7.0] - 2026-11-27
 
 ### Added
