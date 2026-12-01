@@ -13,7 +13,8 @@ updates:
     directory: /
     schedule:
       interval: daily
-    # This repository's own reviews run NCode Review (NCodeGroup/code-review), whose releases this repository makes itself, so its bump isn't held back (ADR-1006). The cooldown still holds back every other action.
+    # This repository's own reviews run NCode Review (NCodeGroup/code-review), whose releases this repository makes
+    # itself, so its bump isn't held back (ADR-1006). The cooldown still holds back every other action.
     cooldown:
       default-days: 3
       exclude: ["NCodeGroup/code-review"]
