@@ -50,7 +50,8 @@ if (-not (& $nodeMatches $nodeActual)) {
         $nodeNvsScript = Join-Path $nodeNvsHome 'nvs.ps1'
         if (Test-Path -LiteralPath $nodeNvsScript) {
             $env:NVS_HOME = $nodeNvsHome
-            # nvs.ps1 takes nvs's arguments, and run without any it opens nvs's interactive menu: it becomes the nvs command.
+            # nvs.ps1 takes nvs's arguments, and run without any it opens nvs's interactive menu: it becomes the nvs
+            # command.
             Set-Alias -Name nvs -Value $nodeNvsScript
         }
     }

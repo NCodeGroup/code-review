@@ -19,7 +19,8 @@ updates:
       exclude: ["NCodeGroup/code-review"]
     groups:
       # Dependabot puts an update in the first group that matches it, so this one comes before the catch-all group:
-      # .github/workflows/code-review-auto-merge.yml merges only a pull request whose one change is the NCode Review pin.
+      # .github/workflows/code-review-auto-merge.yml merges only a pull request whose one change is the NCode Review
+      # pin.
       ncode-review:
         patterns: ["NCodeGroup/code-review"]
       github-actions:
