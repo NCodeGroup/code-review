@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The repository follows project-template v0.154.1: `.template/Update-Project.ps1` ends an update with the command that brings the repository's GitHub settings up to the new version, `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, which requires the checks the default branch's `.copier-answers.yml` and workflows imply, so `docs/setup.md`'s Require the Approval step runs it with no `-RequireChecks`; CI's `Markdown checks` job leaves out Markdown files under a `vendor/` folder, and the comments in the files the template renders wrap at 120 columns ([#263](https://github.com/NCodeGroup/code-review/issues/263), [project-template ADR-0068](docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 
+- The repository follows project-template v0.154.5: CodeQL's detect step counts a JavaScript or TypeScript file only outside folders whose names start with a dot, which CodeQL's extractor skips; `.template/Update-Project.ps1` keeps Copier's clone of the template in a folder of each run's own, so updates running at once on one PC don't collide; `/run-feedback` recommends the merge once the first review of the head commit has no finding; and `.template/Get-PlanState.ps1` reads a merged pull request whose branch was brought up to date as landed ([project-template#671](https://github.com/NCodeGroup/project-template/issues/671), [project-template#687](https://github.com/NCodeGroup/project-template/issues/687), [project-template#688](https://github.com/NCodeGroup/project-template/issues/688), [project-template#694](https://github.com/NCodeGroup/project-template/issues/694)).
+
 ## [1.7.0] - 2026-11-27
 
 ### Added
