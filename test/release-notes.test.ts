@@ -241,7 +241,15 @@ test("the script prints an error annotation and exits 1 when the changelog can't
   assert.match(result.stderr, /^::error::ENOENT/);
 });
 
-type Step = { name?: string; uses?: string; if?: string; run?: string; env?: Record<string, string> };
+type Step = {
+  name?: string;
+  id?: string;
+  uses?: string;
+  if?: string;
+  shell?: string;
+  run?: string;
+  env?: Record<string, string>;
+};
 type Workflow = {
   jobs: Record<string, { needs?: string | string[]; permissions?: Record<string, string>; steps: Step[] }>;
 };
@@ -250,21 +258,34 @@ const readWorkflow = (name: string) =>
 
 test('release.yml signs the tag it makes with gitsign, as tag-release.yml does', () => {
   const manual = readWorkflow('release.yml').jobs['release']!;
-  const onMerge = readWorkflow('tag-release.yml').jobs['release']!;
+  const tagRelease = readWorkflow('tag-release.yml');
+  const onMerge = tagRelease.jobs['release']!;
   const isGitsign = (step: Step) => step.uses?.startsWith('chainguard-dev/actions/setup-gitsign@') ?? false;
+  const isVisibility = (step: Step) => step.name === 'Read whether the repository is public';
 
   const o = onMerge.steps.find(isGitsign);
   assert.ok(o, 'tag-release.yml has a setup-gitsign step');
+  assert.equal(o.if, "needs.policy.outputs.public == 'true'");
+  const onMergeVisibility = tagRelease.jobs['policy']?.steps.find(isVisibility);
+  assert.ok(onMergeVisibility, "tag-release.yml's policy job reads whether the repository is public");
+  const visibilityIndex = manual.steps.findIndex(isVisibility);
+  const visibility = manual.steps[visibilityIndex];
+  assert.deepEqual(
+    { id: visibility?.id, shell: visibility?.shell, run: visibility?.run },
+    { id: 'visibility', shell: onMergeVisibility.shell, run: onMergeVisibility.run },
+  );
   const gitsignIndex = manual.steps.findIndex(isGitsign);
   const m = manual.steps[gitsignIndex];
-  assert.deepEqual({ uses: m?.uses, if: m?.if }, { uses: o.uses, if: o.if });
+  assert.ok(visibilityIndex >= 0 && visibilityIndex < gitsignIndex, 'the visibility is read before gitsign is set up');
+  assert.deepEqual({ uses: m?.uses, if: m?.if }, { uses: o.uses, if: "steps.visibility.outputs.public == 'true'" });
   assert.equal(manual.permissions?.['id-token'], 'write');
 
   const publishIndex = manual.steps.findIndex((step) => step.name === 'Tag and publish');
   const publish = manual.steps[publishIndex]!;
   assert.ok(publishIndex > gitsignIndex, 'the tag is made after gitsign is set up');
   const onMergePublish = onMerge.steps.find((step) => step.name === 'Tag and publish the newest release');
-  assert.equal(publish.env?.['SIGN'], onMergePublish?.env?.['SIGN']);
+  assert.equal(onMergePublish?.env?.['SIGN'], '${{ needs.policy.outputs.public }}');
+  assert.equal(publish.env?.['SIGN'], '${{ steps.visibility.outputs.public }}');
   const script = publish.run ?? '';
   assert.match(script, /flag=-s/);
   assert.match(script, /git tag "\$flag" "\$tag"/);
