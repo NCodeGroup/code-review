@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   isEntryFile,
   newestRelease,
@@ -141,4 +146,63 @@ test('releaseProblem passes a newer release section where the repository has ent
     releaseProblem(['src/a.ts'], changelog('1.7.0'), changelog('1.8.0', '1.7.0'), { files: [], description: '' }),
     undefined,
   );
+});
+
+// CI runs the script in a clone of the pull request, so these run it as a process in a scratch git repository whose
+// main branch has changelog.d/README.md and whose head adds a shipped file.
+const made: string[] = [];
+after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
+const script = fileURLToPath(new URL('../tools/release-check.ts', import.meta.url));
+function repository(entry: 'added' | 'modified') {
+  const dir = mkdtempSync(path.join(tmpdir(), 'release-check-'));
+  made.push(dir);
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+      cwd: dir,
+      stdio: 'ignore',
+    });
+  const write = (file: string, text: string) => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), text);
+  };
+  git('init', '-q', '-b', 'main');
+  write('package.json', '{"dependencies":{}}\n');
+  write('CHANGELOG.md', changelog('0.9.0'));
+  write('changelog.d/README.md', '# Changelog Entries\n');
+  if (entry === 'modified') write('changelog.d/20261203-a.md', '### Added\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+  git('switch', '-q', '-c', 'plan');
+  write('src/a.ts', 'export {};\n');
+  write('changelog.d/20261203-a.md', '### Added\n\n- A thing.\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'plan');
+  return dir;
+}
+function check(dir: string, description: string) {
+  return spawnSync(process.execPath, [script, 'main'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, PR_BODY: description },
+  });
+}
+
+test('the script passes an added entry file with a Release: line in PR_BODY', () => {
+  const result = check(repository('added'), 'Adds a thing.\n\nRelease: v1.0.0\n');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, 'Release: v1.0.0, for src/a.ts.\n');
+});
+
+test('the script refuses an added entry file when PR_BODY has no Release: line', () => {
+  const result = check(repository('added'), '');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^::error::.*add a 'Release: v<x\.y\.z>' line in its description, and/);
+});
+
+test('the script refuses an entry file the pull request only modified', () => {
+  const result = check(repository('modified'), 'Release: v1.0.0\n');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^::error::.*add an entry file in changelog\.d\/ that lists its changes, as/);
 });
