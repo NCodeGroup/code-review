@@ -43,13 +43,13 @@ newer than the base branch's, as ADR-1012 says.
 3. Read the description through GitHub's API when the check runs, so an edit counts on a re-run. It adds a GitHub call
    and a token to a check that otherwise reads only the clone.
 4. Require an entry file and a `Release:` line, with the description from the event. It keeps ADR-1012's guarantee
-   with no new credential.
+   with no added credential.
 
 The fourth wins.
 
 ## Consequences
 
-- Two pull requests that each ship no longer conflict on `CHANGELOG.md` or renumber: the second merge takes the next
+- Two pull requests that each ship don't conflict on `CHANGELOG.md` or renumber: the second merge takes the next
   free version.
 - A release's tag can be higher than the version its `Release:` line names.
 - `CHANGELOG.md` lags the releases until `.template/Publish-Release.ps1 -Fold` runs in a pull request of its own.
