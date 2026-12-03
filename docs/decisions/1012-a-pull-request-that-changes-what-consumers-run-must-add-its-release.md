@@ -1,6 +1,6 @@
 # 1012. A pull request that changes what consumers run must add its release
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1014)
 - **Date:** 2026-11-27
 - **Deciders:** Marcin Polewski
 - **Amends:** 1006

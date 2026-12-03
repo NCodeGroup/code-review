@@ -1,6 +1,6 @@
 # 1006. A plan that reaches consumers releases when its pull request merges
 
-- **Status:** Accepted (amended by 1012)
+- **Status:** Accepted (amended by 1012 and 1014)
 - **Date:** 2026-11-14
 - **Deciders:** Marcin Polewski
 
