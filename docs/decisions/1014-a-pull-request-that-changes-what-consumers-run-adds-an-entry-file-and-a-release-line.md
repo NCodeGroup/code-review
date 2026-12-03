@@ -4,6 +4,7 @@
 - **Date:** 2026-12-03
 - **Deciders:** Marcin Polewski
 - **Amends:** 1006, 1012
+- **Refines:** [project-template ADR-0081](project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)
 
 ## Context
 
