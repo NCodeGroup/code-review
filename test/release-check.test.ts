@@ -3,7 +3,14 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { newestRelease, releaseProblem, shippedChanges, workflowCommandText } from '../tools/release-check.ts';
+import {
+  isEntryFile,
+  newestRelease,
+  releaseLine,
+  releaseProblem,
+  shippedChanges,
+  workflowCommandText,
+} from '../tools/release-check.ts';
 
 const changelog = (...versions: string[]) =>
   [
@@ -89,4 +96,49 @@ test('releaseProblem names the first five shipped files and counts the rest', ()
 
 test('workflowCommandText escapes %, CR and LF so a message stays one annotation', () => {
   assert.equal(workflowCommandText('100% of a\r\nb\n::warning::x'), '100%25 of a%0D%0Ab%0A::warning::x');
+});
+
+test('releaseLine reads a Release: line alone on its line, as Publish-Release.ps1 does', () => {
+  assert.equal(releaseLine('Adds a reviewer.\n\nRelease: v1.8.0\n\nCloses #1\n'), 'v1.8.0');
+  assert.equal(releaseLine('Release: 1.8.0\r\nCloses #1'), '1.8.0');
+  assert.equal(releaseLine('Release: v1.8.0-rc.1'), undefined);
+  assert.equal(releaseLine('The Release: v1.8.0 line'), undefined);
+  assert.equal(releaseLine(''), undefined);
+});
+
+test('isEntryFile takes a Markdown file directly in changelog.d/ other than its README', () => {
+  assert.equal(isEntryFile('changelog.d/20261203-issue-42.md'), true);
+  assert.equal(isEntryFile('changelog.d/README.md'), false);
+  assert.equal(isEntryFile('changelog.d/old/20261203-issue-42.md'), false);
+  assert.equal(isEntryFile('changelog.d/notes.txt'), false);
+  assert.equal(isEntryFile('docs/changelog.d/x.md'), false);
+});
+
+const entry = (text = '### Added\n\n- A reviewer.\n') => [{ name: 'changelog.d/20261203-issue-42.md', text }];
+
+test('releaseProblem passes a shipped change with an entry file and a Release: line', () => {
+  assert.equal(
+    releaseProblem(['src/a.ts'], changelog('1.7.0'), changelog('1.7.0'), {
+      files: entry(),
+      description: 'Release: v1.8.0\n',
+    }),
+    undefined,
+  );
+});
+
+test('releaseProblem names what an entry-file release is missing', () => {
+  const problem = (files: ReturnType<typeof entry>, description: string) =>
+    releaseProblem(['src/a.ts'], changelog('1.7.0'), changelog('1.7.0'), { files, description }) ?? '';
+  assert.match(problem(entry(), ''), /add a 'Release: v<x\.y\.z>' line in its description, and tag-release/);
+  assert.match(problem([], 'Release: v1.8.0'), /add an entry file in changelog\.d\/ that lists its changes, as/);
+  assert.match(problem([], ''), /lists its changes, as changelog\.d\/README\.md says, and a 'Release: v<x\.y\.z>'/);
+  assert.match(problem(entry('### Added\n'), 'Release: v1.8.0'), /add an entry file in changelog\.d\//);
+  assert.match(problem([], ''), /\(src\/a\.ts\).*ADR-1014/);
+});
+
+test('releaseProblem passes a newer release section where the repository has entry files', () => {
+  assert.equal(
+    releaseProblem(['src/a.ts'], changelog('1.7.0'), changelog('1.8.0', '1.7.0'), { files: [], description: '' }),
+    undefined,
+  );
 });
