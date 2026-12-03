@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { releaseNotes } from '../tools/release-notes.ts';
+import { listsChanges, releaseNotes } from '../tools/release-notes.ts';
 
 const changelog = `# Changelog
 
@@ -170,6 +170,12 @@ test('releaseNotes takes numbered entries as changes', () => {
     releaseNotes(numbered, '0.3.1'),
     '### Changed\n\n1. Releases are immutable from this one on.\n2) And signed.\n',
   );
+});
+
+test('listsChanges takes a bullet or a number with its text on the same line', () => {
+  for (const text of ['- x', '  * x', '+ x', '1. x', '2) x', '### Added\n\n- x\n'])
+    assert.equal(listsChanges(text), true, text);
+  for (const text of ['-\nx', '1.\n\nx', '### Added', '-x', '']) assert.equal(listsChanges(text), false, text);
 });
 
 test("releaseNotes refuses a version that isn't MAJOR.MINOR.PATCH", () => {

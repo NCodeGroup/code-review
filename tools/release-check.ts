@@ -1,15 +1,18 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-// Fails a pull request that changes what the action's consumers run unless it adds a new release section to
-// CHANGELOG.md, so that its merge tags and publishes that version through tag-release.yml (ADR-1012).
+// Fails a pull request that changes what the action's consumers run unless it adds its release, so that its merge tags
+// and publishes it through tag-release.yml (ADR-1012). Where changelog.d/README.md exists, the release is an entry file
+// in changelog.d/ that lists its changes and a `Release:` line in the pull request's description, which reaches the
+// script as PR_BODY (ADR-1014); a new release section in CHANGELOG.md, newer than the base branch's, passes in either
+// layout.
 //
 //   node tools/release-check.ts <base ref>
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linesWithFences, releaseNotes } from './release-notes.ts';
+import { linesWithFences, listsChanges, releaseNotes } from './release-notes.ts';
 
 // What a consumer's run of the action loads: action.yml, the engine, the prompts, the reviewers' charters and the
 // learned guidance. package.json counts only for its runtime dependencies, which action.yml installs with npm ci
@@ -44,6 +47,26 @@ function newer(a: string, b: string): boolean {
   return false;
 }
 
+// The version of the `Release:` line /ship-plan writes in a pull request's description, as
+// .template/Publish-Release.ps1 reads it: alone on its line, with no prerelease label.
+export function releaseLine(description: string): string | undefined {
+  return /^Release:[ \t]*(v?\d+\.\d+\.\d+)[ \t]*\r?$/m.exec(description)?.[1];
+}
+
+// An entry file, where a plan writes its changelog entries once changelog.d/README.md exists (project-template
+// ADR-0081): a Markdown file directly in changelog.d/, other than its README.
+export function isEntryFile(file: string): boolean {
+  return /^changelog\.d\/[^/]+\.md$/.test(file) && file !== 'changelog.d/README.md';
+}
+
+// What a pull request adds for an entry-file release, in a repository that has changelog.d/README.md.
+export interface EntryRelease {
+  // The entry files the pull request adds, with their text.
+  files: readonly { name: string; text: string }[];
+  // The pull request's description, where /ship-plan writes its Release: line.
+  description: string;
+}
+
 // How many changed files the refusal names before it counts the rest.
 const namedFiles = 5;
 
@@ -53,12 +76,14 @@ export function workflowCommandText(message: string): string {
   return message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
-// Why the pull request can't merge as it is, or undefined: it changes nothing a consumer runs, or its changelog's newest
-// release section is newer than the base's and holds the release's changes.
+// Why the pull request can't merge as it is, or undefined: it changes nothing a consumer runs, its changelog's newest
+// release section is newer than the base's and holds the release's changes, or, with entries, it adds an entry file
+// that lists a change and its description has a Release: line.
 export function releaseProblem(
   changed: readonly string[],
   baseChangelog: string,
   headChangelog: string,
+  entries?: EntryRelease,
 ): string | undefined {
   if (!changed.length) return undefined;
   const before = newestRelease(baseChangelog);
@@ -75,6 +100,20 @@ export function releaseProblem(
     changed.length > namedFiles
       ? `${changed.slice(0, namedFiles).join(', ')} and ${changed.length - namedFiles} more`
       : changed.join(', ');
+  if (entries) {
+    const listed = entries.files.some((file) => listsChanges(file.text));
+    const version = releaseLine(entries.description);
+    if (listed && version) return undefined;
+    const missing = [
+      ...(listed ? [] : ['an entry file in changelog.d/ that lists its changes, as changelog.d/README.md says']),
+      ...(version ? [] : ["a 'Release: v<x.y.z>' line in its description"]),
+    ];
+    return (
+      `This pull request changes what the action's consumers run (${named}), so its merge must release it: ` +
+      `add ${missing.join(', and ')}, and tag-release.yml publishes that version, or the next free one, when the pull ` +
+      'request merges; a re-run reads the description its run started with, so push again after editing it (ADR-1014).'
+    );
+  }
   return (
     `This pull request changes what the action's consumers run (${named}), so its merge must release it: ` +
     `move CHANGELOG.md's [Unreleased] entries into a new '## [<version>] - YYYY-MM-DD' section newer than ${before ?? 'the last release'}, ` +
@@ -99,11 +138,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const files = git('diff', '--name-only', `${base}...HEAD`).split('\n').filter(Boolean);
     const changed = shippedChanges(files, atBase('package.json'), readFileSync('package.json', 'utf8'));
     const changelog = readFileSync('CHANGELOG.md', 'utf8');
-    const problem = releaseProblem(changed, atBase('CHANGELOG.md') ?? '', changelog);
+    const description = process.env['PR_BODY'] ?? '';
+    const entries = existsSync('changelog.d/README.md')
+      ? {
+          files: git('diff', '--name-only', '--diff-filter=A', `${base}...HEAD`, '--', 'changelog.d/')
+            .split('\n')
+            .filter(isEntryFile)
+            .map((name) => ({ name, text: readFileSync(name, 'utf8') })),
+          description,
+        }
+      : undefined;
+    const problem = releaseProblem(changed, atBase('CHANGELOG.md') ?? '', changelog, entries);
     if (problem) throw new Error(problem);
     console.log(
       changed.length
-        ? `Release: ${newestRelease(changelog)}, for ${changed.join(', ')}.`
+        ? `Release: ${releaseLine(description) ?? newestRelease(changelog)}, for ${changed.join(', ')}.`
         : 'Release: none needed; nothing a consumer runs changed.',
     );
   } catch (error) {
