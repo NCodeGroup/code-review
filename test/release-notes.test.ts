@@ -255,6 +255,7 @@ type Step = {
   shell?: string;
   run?: string;
   env?: Record<string, string>;
+  with?: Record<string, unknown>;
 };
 type Workflow = {
   jobs: Record<string, { needs?: string | string[]; permissions?: Record<string, string>; steps: Step[] }>;
@@ -312,4 +313,24 @@ test('release.yml runs npm only in a read-only job that the job that tags and si
     !release.steps.some((step) => /\bnpm\b/.test(step.run ?? '')),
     'the job that can write and sign runs no npm',
   );
+});
+
+test('release.yml writes its notes with Publish-Release.ps1 -Notes in both jobs, from a clone with every tag', () => {
+  const jobs = readWorkflow('release.yml').jobs;
+  for (const name of ['check', 'release']) {
+    const steps = jobs[name]!.steps;
+    const checkout = steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout?.with?.['fetch-depth'], 0, `${name} checks out every tag`);
+    const notes = steps.filter((step) => /Publish-Release\.ps1 -Notes|tools\/release-notes\.ts/.test(step.run ?? ''));
+    assert.deepEqual(
+      notes.map((step) => ({ shell: step.shell, run: step.run?.trim() })),
+      [
+        {
+          shell: 'pwsh',
+          run: './.template/Publish-Release.ps1 -Notes "v$env:VERSION" -OutFile "$env:RUNNER_TEMP/release-notes.md"',
+        },
+      ],
+      name,
+    );
+  }
 });
