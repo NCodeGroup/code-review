@@ -84,9 +84,14 @@ export function releaseNotes(changelog: string, version: string): string {
       `CHANGELOG.md's section for ${version} has a code fence on line ${openFence + 1} that is never closed; close it.`,
     );
   const notes = body.join('\n').trim();
-  if (!/^\s*(?:[-*+]|\d{1,9}[.)])\s+\S/m.test(notes))
-    throw new Error(`CHANGELOG.md's section for ${version} lists no changes.`);
+  if (!listsChanges(notes)) throw new Error(`CHANGELOG.md's section for ${version} lists no changes.`);
   return `${notes}\n`;
+}
+
+// Whether text lists a change, as a changelog entry does: a line that starts with a bullet or a number, then its text on
+// the same line.
+export function listsChanges(text: string): boolean {
+  return /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\S/m.test(text);
 }
 
 // Not `import.meta.main`: it needs Node 24.2, and on an older 24.x the script would exit 0 with empty notes.

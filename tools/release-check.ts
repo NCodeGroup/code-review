@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linesWithFences, releaseNotes } from './release-notes.ts';
+import { linesWithFences, listsChanges, releaseNotes } from './release-notes.ts';
 
 // What a consumer's run of the action loads: action.yml, the engine, the prompts, the reviewers' charters and the
 // learned guidance. package.json counts only for its runtime dependencies, which action.yml installs with npm ci
@@ -67,9 +67,6 @@ export interface EntryRelease {
   description: string;
 }
 
-// An entry, as releaseNotes counts one: a bullet or a numbered line.
-const entryPattern = /^\s*(?:[-*+]|\d{1,9}[.)])\s+\S/m;
-
 // How many changed files the refusal names before it counts the rest.
 const namedFiles = 5;
 
@@ -104,7 +101,7 @@ export function releaseProblem(
       ? `${changed.slice(0, namedFiles).join(', ')} and ${changed.length - namedFiles} more`
       : changed.join(', ');
   if (entries) {
-    const listed = entries.files.some((file) => entryPattern.test(file.text));
+    const listed = entries.files.some((file) => listsChanges(file.text));
     const version = releaseLine(entries.description);
     if (listed && version) return undefined;
     const missing = [
