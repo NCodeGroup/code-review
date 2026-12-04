@@ -62,9 +62,12 @@ jobs:
         with:
           node-version-file: .node-version
 
-      # The release's notes are its section of CHANGELOG.md, which must exist, dated, before the tag does.
-      - name: Check the changelog has the version's section
-        run: node tools/release-notes.ts "$VERSION" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+      # The release's notes are those tag-release.yml would publish: the version's section of CHANGELOG.md, if it has
+      # one, with the entry files in changelog.d/ and the [Unreleased] lines added since the previous version tag (the
+      # template's ADR-0087). They must not be empty before the tag exists.
+      - name: Check the version has release notes
+        shell: pwsh
+        run: ./.template/Publish-Release.ps1 -Notes "v$env:VERSION" -OutFile "$env:RUNNER_TEMP/release-notes.md"
 
       # The same checks as CI, on the commit about to be tagged: a tag can't be undone.
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -93,17 +96,16 @@ jobs:
       VERSION: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Every tag, so the notes take in what was added since the previous version tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-
-      # tools/release-notes.ts imports only Node's built-in modules, so this job installs and runs no package.
+      # The check job's notes, written again; .template/Publish-Release.ps1 runs no package, so this job installs none.
       - name: Write the release notes
-        run: node tools/release-notes.ts "$VERSION" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+        shell: pwsh
+        run: ./.template/Publish-Release.ps1 -Notes "v$env:VERSION" -OutFile "$env:RUNNER_TEMP/release-notes.md"
 
       # Whether the repository is public, read through the REST API with the same step as tag-release.yml's policy
       # job, which test/release-notes.test.ts keeps the same.
@@ -122,9 +124,10 @@ jobs:
         if: steps.visibility.outputs.public == 'true'
 
       # gh is git's credential helper for the push only, so no token sits in the checkout's git config. If the push
-      # succeeds and the release fails, run Tag and publish release (tag-release.yml), which publishes it on the tag
-      # while main still points at the commit that added the version's section; once main has moved on, that run fails
-      # and says how to publish it.
+      # succeeds and the release fails, publish it by hand from a clone with the tag, as changelog.d/README.md says:
+      # write its notes with ./.template/Publish-Release.ps1 -Notes v<version> -OutFile <file>, which reads them at the
+      # tag, then run gh release create v<version> --verify-tag --title v<version> --notes-file <file>, adding
+      # --prerelease below 1.0.0.
       - name: Tag and publish
         env:
           GIT_COMMITTER_NAME: github-actions[bot]
