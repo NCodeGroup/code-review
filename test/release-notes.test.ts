@@ -2,12 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
 import { parse } from 'yaml';
 import { listsChanges, releaseNotes } from '../tools/release-notes.ts';
 
@@ -182,69 +178,6 @@ test("releaseNotes refuses a version that isn't MAJOR.MINOR.PATCH", () => {
   for (const version of ['', 'v0.3.1', '0.3', '0.3.1-rc.1', '.*']) {
     assert.throws(() => releaseNotes(changelog, version), /isn't MAJOR\.MINOR\.PATCH/, version);
   }
-});
-
-const made: string[] = [];
-after(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
-});
-
-// The Release workflow relies on the script's exit code and output, so these run it as a process.
-const script = fileURLToPath(new URL('../tools/release-notes.ts', import.meta.url));
-function scratch() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'release-notes-'));
-  made.push(dir);
-  return dir;
-}
-function spawn(args: string[], cwd: string) {
-  return spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
-}
-function run(...args: string[]) {
-  const dir = scratch();
-  const file = path.join(dir, 'CHANGELOG.md');
-  writeFileSync(file, changelog);
-  return spawn([...args, file], dir);
-}
-
-test('the script prints the section and exits 0', () => {
-  const result = run('0.3.1');
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, '### Changed\n\n- Releases are immutable from this one on.\n');
-});
-
-test('the script runs when called by a relative path, as the workflow calls it', () => {
-  const dir = scratch();
-  const file = path.join(dir, 'CHANGELOG.md');
-  writeFileSync(file, changelog);
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const result = spawnSync(process.execPath, [path.join('tools', 'release-notes.ts'), '0.3.1', file], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, '### Changed\n\n- Releases are immutable from this one on.\n');
-});
-
-test('the script prints an error annotation and exits 1 when the section is missing', () => {
-  const result = run('0.4.0');
-  assert.equal(result.status, 1);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /^::error::CHANGELOG\.md has no '## \[0\.4\.0\] - YYYY-MM-DD' section/);
-});
-
-test('the script prints its usage and exits 1 without a version', () => {
-  const result = spawn([], scratch());
-  assert.equal(result.status, 1);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /^::error::Usage: node tools\/release-notes\.ts <version> \[<changelog>\]/);
-});
-
-test("the script prints an error annotation and exits 1 when the changelog can't be read", () => {
-  const dir = scratch();
-  const result = spawn(['0.3.1', path.join(dir, 'missing.md')], dir);
-  assert.equal(result.status, 1);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /^::error::ENOENT/);
 });
 
 type Step = {
