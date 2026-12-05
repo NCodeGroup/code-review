@@ -170,6 +170,8 @@
     or .devcontainer/<folder>/devcontainer.json, and says so, naming it; either file the project deleted stays deleted,
     as every project-owned file does. When the update adds .devcontainer/devcontainer.json and README.md doesn't
     name .devcontainer, it prints the paragraph that points to the dev container (the template's ADR-0062).
+    When CONTRIBUTING.md, AGENTS.md or README.md still says PowerShell 7 alone, it names each, with the line that
+    names PowerShell 7.6 or later, the floor the template's scripts declare.
 
     On Windows it stops before it changes anything when the project's template version has a path Git for Windows
     refuses to check out, such as the uses_node file names of v0.69.0 to v0.75.0, because the update starts with
@@ -1104,8 +1106,10 @@ function Restore-NewerPin([string]$File, [string]$ResetCommit, [string]$Head) {
 
 # How to run the template's .githooks in this clone: HooksPath when core.hooksPath can point at it, otherwise the
 # Note to warn with. A hooks path turns off the hooks in .git/hooks.
-# A hooks path the clone already has, from any Git config, is never changed: one that names a .githooks folder runs the
-# template's hooks, and any other, such as husky's or a global hooks folder, gets a note naming the command to run.
+# A hooks path the clone already has, from any Git config, is never changed: one that names a .githooks folder holding
+# pre-push runs the template's hooks; one that names a .githooks folder that doesn't exist, or holds no pre-push, runs
+# no pre-push hook and gets a note saying so; and any other, such as husky's or a global hooks folder, gets a note
+# naming the command to run.
 # With "- protect: hook" in AGENTS.md's Landing section, it also says how to run .githooks/pre-push until something
 # does.
 # This is a deliberate copy of Get-GitHooksSetup in the template's tools/adopt/Adoption.psm1, not shared code: this
@@ -1131,8 +1135,15 @@ function Get-GitHooksSetup {
 
     $current = git config --get core.hooksPath
     if ($current) {
-        if ((Split-Path -Leaf $current.TrimEnd('\', '/')) -eq '.githooks') { return [pscustomobject]@{ HooksPath = $false; Note = $null } }
         $push = if ($protect -eq 'hook') { ' as AGENTS.md''s Landing section says (protect: hook)' } else { ' when AGENTS.md''s Landing section says protect: hook' }
+        if ((Split-Path -Leaf $current.TrimEnd('\', '/')) -eq '.githooks') {
+            # Git reads a relative hooks path from the root of the working tree.
+            $namedFolder = "$(git config --type=path --get core.hooksPath)".TrimEnd('\', '/')
+            if (-not [IO.Path]::IsPathRooted($namedFolder)) { $namedFolder = Join-Path (git rev-parse --show-toplevel) $namedFolder }
+            if (Test-Path -LiteralPath (Join-Path $namedFolder 'pre-push') -PathType Leaf) { return [pscustomobject]@{ HooksPath = $false; Note = $null } }
+            $gap = if (Test-Path -LiteralPath $namedFolder -PathType Container) { 'holds no pre-push' } else { "doesn't exist" }
+            return [pscustomobject]@{ HooksPath = $false; Note = "Git hooks: .githooks not enabled. core.hooksPath is $current (git config --show-origin core.hooksPath says where it's set), a folder that $gap, so Git runs no pre-push hook from it: .githooks/pre-push, which refuses a push to the default branch$push, never runs. To run the repository's hooks, run: git config core.hooksPath .githooks" }
+        }
         return [pscustomobject]@{ HooksPath = $false; Note = "Git hooks: .githooks not enabled. core.hooksPath is already $current (git config --show-origin core.hooksPath says where it's set), so Git never runs .githooks/pre-push, which refuses a push to the default branch$push. To run both, call .githooks/pre-push from $current/pre-push. To run the template's hooks instead, run: git config core.hooksPath .githooks" }
     }
 
@@ -1219,6 +1230,25 @@ function Get-DevContainerNote([object[]]$Changes) {
     ''
     'This adds a dev container, .devcontainer/devcontainer.json, which installs PowerShell 7 and the project''s tools and packages as .github/workflows/copilot-setup-steps.yml does for the Copilot cloud agent, in a GitHub Codespace or VS Code''s Dev Containers (the template''s ADR-0062, in docs/decisions/project-template/). README.md is the project''s, so point to it there, such as with this paragraph at the top of the section that names the build and test commands:'
     '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
+}
+
+# CONTRIBUTING.md, AGENTS.md and README.md are the project's, so an update names each line that still says PowerShell 7
+# alone, with the line the template writes: the template's scripts declare #Requires -Version 7.6.
+function Get-PowerShellFloorNote {
+    $lines = @(
+        if ((Test-Path -LiteralPath CONTRIBUTING.md -PathType Leaf) -and (Get-Content -LiteralPath CONTRIBUTING.md -Raw) -match '(?m)^- Git, and PowerShell 7 \(`pwsh`\)') {
+            '  - CONTRIBUTING.md: - Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.'
+        }
+        foreach ($file in 'AGENTS.md', 'README.md') {
+            if ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Content -LiteralPath $file -Raw) -match '(?m)^Run from the repository root in PowerShell 7(?!\.\d)') {
+                "  - ${file}: Run from the repository root in PowerShell 7.6 or later$(if ($file -eq 'README.md') { ':' } else { '.' })"
+            }
+        }
+    )
+    if (-not $lines) { return }
+    ''
+    'The template''s scripts need PowerShell 7.6 or later, and CONTRIBUTING.md, AGENTS.md and README.md are the project''s, so the update leaves them as they are. Name the floor where they still say PowerShell 7 alone, as the template now writes it:'
+    $lines
 }
 
 # The project's own scripts and workflows that read the changelog's [Unreleased] section, which misses the entries in
@@ -1458,13 +1488,13 @@ function Get-PackageMetadataDrift {
             $publishedText = ($publishedValues[$field] -replace '\s+', ' ').Trim()
             $localText = ([string]$local[$field] -replace '\s+', ' ').Trim()
             if (-not $publishedText) { continue }
-            if ($field -eq 'PackageTags') {
-                $publishedKey = (@($publishedText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
-                $localKey = (@($localText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
-            }
-            else { $publishedKey = $publishedText; $localKey = $localText }
-            if ($publishedKey -ne $localKey) {
-                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $field '$localText' where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
+            # A PackageTags of separators alone publishes no tags.
+            $localKey = if ($field -eq 'PackageTags') { (@($localText -split '[;,\s]+' | Where-Object { $_ }) -join ' ') } else { $localText }
+            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be
+            # deliberate.
+            if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
+                $would = if ($localText) { "$field '$localText'" } else { "no $field" }
+                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
             }
         }
     }
@@ -2179,7 +2209,7 @@ try {
     $drifts = @(if ((Get-Answer 'nuget_package') -eq 'true') { Get-PackageMetadataDrift })
     if ($drifts.Count) {
         ''
-        'Package metadata that differs from the published package:'
+        'Package metadata lost since the published package:'
         foreach ($drift in $drifts) { "  - $($drift.Message)" }
     }
     # A project that has just turned the C# formatter on: the files IDE0073 now fails (Get-CSharpFileWithoutHeader).
@@ -2213,6 +2243,7 @@ try {
     Get-CodeQLWorkflowNote $changes $originRepository
     Get-BaselineNote $originRepository
     Get-DevContainerNote $changes
+    Get-PowerShellFloorNote
     Get-ChangelogEntriesNote $changes $ownable
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }

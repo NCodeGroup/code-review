@@ -25,7 +25,7 @@
 .EXAMPLE
     . ./.template/Use-Node.ps1
 #>
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 $nodeVersionFile = Join-Path $PSScriptRoot '../.node-version'
 if (-not (Test-Path -LiteralPath $nodeVersionFile)) { throw "No .node-version at $nodeVersionFile; cannot choose a Node.js version." }
