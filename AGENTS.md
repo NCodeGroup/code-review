@@ -18,7 +18,7 @@ For an agent working for someone without write access to this repository. First 
 
 ## Commands
 
-Run from the repository root in PowerShell 7, after `. ./.template/Use-Node.ps1`, which puts the Node.js version `.node-version` names on `PATH`: this machine selects Node.js with nvs, and its default version is older than the engine needs, so the tests fail without it. The Landing section's `prelude` runs it for the workflow's commands; run it yourself before any other `node` or `npm` command in a new shell.
+Run from the repository root in PowerShell 7.6 or later, after `. ./.template/Use-Node.ps1`, which puts the Node.js version `.node-version` names on `PATH`: this machine selects Node.js with nvs, and its default version is older than the engine needs, so the tests fail without it. The Landing section's `prelude` runs it for the workflow's commands; run it yourself before any other `node` or `npm` command in a new shell.
 
 - Build: `npm run typecheck`
 - Lint: `npm run lint`, which fails on code Biome's formatter or linter doesn't accept; `npm run format` applies the formatting and the safe fixes
