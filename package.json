@@ -5,6 +5,7 @@
   "engines": {
     "node": ">=24"
   },
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "biome ci --error-on-warnings .",
