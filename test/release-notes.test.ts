@@ -235,16 +235,20 @@ test('release.yml signs the tag it makes with gitsign, as tag-release.yml does',
   assert.doesNotMatch(script, /--target/);
 });
 
-test('release.yml runs npm only in a read-only job that the job that tags and signs waits for', () => {
+test('release.yml runs pnpm only in a read-only job that the job that tags and signs waits for', () => {
   const jobs = readWorkflow('release.yml').jobs;
   const check = jobs['check'];
-  assert.deepEqual(check?.permissions, { contents: 'read' }, 'the job that runs npm can neither write nor sign');
-  assert.ok(check?.steps.some((step) => step.run === 'npm test') ?? false, 'the check job runs the tests');
+  assert.deepEqual(check?.permissions, { contents: 'read' }, 'the job that runs pnpm can neither write nor sign');
+  assert.ok(check?.steps.some((step) => step.run === 'pnpm test') ?? false, 'the check job runs the tests');
   const release = jobs['release']!;
   assert.equal(release.needs, 'check');
   assert.ok(
-    !release.steps.some((step) => /\bnpm\b/.test(step.run ?? '')),
-    'the job that can write and sign runs no npm',
+    !release.steps.some((step) => /\b(npm|npx|pnpm)\b/.test(step.run ?? '')),
+    'the job that can write and sign runs no package manager',
+  );
+  assert.ok(
+    !release.steps.some((step) => (step.uses ?? '').startsWith('pnpm/action-setup')),
+    'the job that can write and sign installs no pnpm',
   );
 });
 
