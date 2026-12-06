@@ -40,7 +40,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: hashFiles('package.json') != ''
+      - name: Install dependencies
+        if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm install --frozen-lockfile --ignore-scripts
       # A pull request that changes what the action's consumers run adds its release, as an entry file in changelog.d/
       # with a Release: line in its description or as a new section of CHANGELOG.md, so tag-release.yml releases every
       # such merge (ADR-1012, ADR-1014). Dependabot can't write the changelog, so its updates ship with the next
@@ -57,9 +62,18 @@ jobs:
       # Each source file starts with the copyright line and the SPDX license line (ADR-0027).
       - name: Check the file headers
         run: ./.template/Test-FileHeaders.ps1
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      # Biome's formatter and linter, with the rules in biome.json (ADR-0201).
+      - name: Lint
+        if: hashFiles('package.json') != ''
+        run: pnpm run lint
+      - name: Build
+        if: hashFiles('package.json') != ''
+        run: |
+          pnpm run typecheck
+      - name: Test
+        if: hashFiles('package.json') != ''
+        run: |
+          pnpm test
       # Fails below 90% of the statements or 80% of the branches, from the reports the tests wrote (ADR-0026).
       - name: Coverage
         run: ./.template/Test-Coverage.ps1
