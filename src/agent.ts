@@ -284,7 +284,7 @@ async function callOnce<T>(run: AgentRun, request: AgentRequest): Promise<CallOu
   let apiErrorKind: SDKAssistantMessageError | undefined;
   let firstResponseMs: number | undefined;
   try {
-    // Loaded here, not at the top: a closed pull request's run records outcomes without npm ci, and never gets this far.
+    // Loaded here, not at the top: a closed pull request's run records outcomes without pnpm install, and never gets this far.
     const query = run.query ?? (await import('@anthropic-ai/claude-agent-sdk')).query;
     for await (const message of query({ prompt: promptInput(request.prompt), options })) {
       if (message.type === 'result') result = message;

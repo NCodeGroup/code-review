@@ -3,7 +3,7 @@
 
 // The "Code review" check run through a run's life: created in progress by the acknowledgement, within seconds of the
 // event, then completed by the publish step with the review, or by the finish step with why there's no review. Nothing
-// here imports an npm package: the acknowledgement runs it with the runner's own node, before npm ci.
+// here imports an npm package: the acknowledgement runs it with the runner's own node, before pnpm install.
 
 import { errorText } from './comments.ts';
 import type { Api } from './github.ts';
@@ -149,7 +149,7 @@ export function stoppedRecord(
   return { json: JSON.stringify(safe, null, 2), output: headSha ? 'stopped=true\n' : '' };
 }
 
-// The outcomes of setup-node, npm ci, the review and the publish step, empty for a step that didn't run.
+// The outcomes of setup-node, pnpm install, the review and the publish step, empty for a step that didn't run.
 export interface StepOutcomes {
   setup?: string;
   install?: string;

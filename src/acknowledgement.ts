@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The acknowledgement's two steps, as functions of what they read, so they can be tested without the action:
-// src/acknowledge.ts runs them. Nothing here imports an npm package: they run with the runner's own node, before npm ci.
+// src/acknowledge.ts runs them. Nothing here imports an npm package: they run with the runner's own node, before pnpm install.
 //
 // `decideAcknowledgement` holds only the read-only token and makes the review step's own decision (decideReview): a
 // comment that isn't a /review command from a writer, a fork's pull request without review-forks, a fork's draft on an

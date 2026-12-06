@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { linesWithFences, listsChanges, releaseNotes } from './release-notes.ts';
 
 // What a consumer's run of the action loads: action.yml, the engine, the prompts, the reviewers' charters and the
-// learned guidance. package.json counts only for its runtime dependencies, which action.yml installs with npm ci
+// learned guidance. package.json counts only for its runtime dependencies, which action.yml installs with pnpm install
 // --omit=dev.
 export const shippedPaths = ['action.yml', 'src/', 'prompts/', 'reviewers/', 'guidance/'];
 

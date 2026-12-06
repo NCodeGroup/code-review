@@ -10,7 +10,7 @@ import { neutralizeProse } from './markdown.ts';
 import type { Place, ReviewedFinding, Severity, Suggestion } from './review.ts';
 
 // The most lines a suggestion may replace, or write: a longer fix is described in prose only. Kept here, not in config.ts,
-// because the acknowledgement loads this module before npm ci.
+// because the acknowledgement loads this module before pnpm install.
 export const maxSuggestionLines = 5;
 
 const markerPattern = /<!-- ncode-review:finding (.+?) -->/g;

@@ -3,7 +3,7 @@
 
 // The one GitHub client every step of the action shares: REST and GraphQL requests, each with a time limit, to the
 // GitHub the runner names. Nothing here imports an npm package: the acknowledgement runs it with the runner's own node,
-// before setup-node and npm ci.
+// before setup-node and pnpm install.
 
 // biome-ignore lint/suspicious/noExplicitAny: GitHub's JSON responses are read by shape at each call site.
 export type Api = (method: string, url: string, body?: unknown) => Promise<any>;

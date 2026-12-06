@@ -8,7 +8,7 @@
 // The gate reads only the comment's author_association, so a private organization member's /review is ignored, unlike
 // their description (see writers.ts). That is on purpose: the workflow's `if:` checks the same association before the
 // engine starts, and a permission lookup there would let more people start a run that holds the model credentials.
-// The set lives here, not in writers.ts, because the acknowledgement loads this file before npm ci and must not load
+// The set lives here, not in writers.ts, because the acknowledgement loads this file before pnpm install and must not load
 // config.ts; writers.ts imports it from here.
 
 // The author associations that name a writer, for the /review command, writers.ts and the replies outcomes count.
@@ -125,7 +125,7 @@ export function ignoredCommentId(event: CommentEvent): number | undefined {
 }
 
 // Reads the action's `review-forks` input: on only for `true`, as `approveOn` reads `approve`. Like the rest of this
-// file it imports nothing, because the acknowledgement loads it before npm ci.
+// file it imports nothing, because the acknowledgement loads it before pnpm install.
 export function reviewForksOn(value: string | undefined): boolean {
   return value?.trim().toLowerCase() === 'true';
 }
