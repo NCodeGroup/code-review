@@ -132,9 +132,9 @@ export function runCeiling(
 export const maxTurns = { specialist: 30, explain: 20, verification: 20 };
 
 // Verification: after synthesis, Sonnet calls with the checkout try to prove or refute each blocker and should-fix, a
-// file's findings at a time, up to findingsPerVerification per call, and Opus calls for a deep review's sensitive files.
-// Verification is on unless CODE_REVIEW_VERIFICATION=off; the smoke evals of 2026-11-01 caught as much with it on, at 5
-// blockers and should-fixes against 7 and 8, for about 3% more (issue #41).
+// file's findings at a time, up to findingsPerVerification per call, and Opus calls for a deep review's sensitive
+// files. Verification is on unless CODE_REVIEW_VERIFICATION=off; the smoke evals of 2026-11-01 caught as much with it
+// on, at 5 blockers and should-fixes against 7 and 8, for about 3% more (issue #41).
 export const findingsPerVerification = 8;
 // Verification calls in flight at once, after the first call has cached the block they share.
 export const verificationConcurrency = 6;
@@ -151,8 +151,8 @@ export function verificationOn(
   return true;
 }
 
-// Rule checks: besides the reviewers, the rules the context stage picked go in batches of this many to Sonnet calls that
-// check each one against every part of the diff, so a rule a reviewer skims past still gets checked.
+// Rule checks: besides the reviewers, the rules the context stage picked go in batches of this many to Sonnet calls
+// that check each one against every part of the diff, so a rule a reviewer skims past still gets checked.
 // CODE_REVIEW_RULE_CHECKS=off turns them off, for evals.
 export const rulesPerCheck = 12;
 
@@ -171,16 +171,16 @@ export function shadowOverride(value = process.env['CODE_REVIEW_SHADOW'] ?? ''):
   );
 }
 
-// The share of reviews, from 0 (the default: none) to 1 (all), on which each prompts/<name>.shadow.md runs alongside its
-// live prompt. CODE_REVIEW_SHADOW_RATE sets it; anything that isn't a number in that range counts as 0.
+// The share of reviews, from 0 (the default: none) to 1 (all), on which each prompts/<name>.shadow.md runs alongside
+// its live prompt. CODE_REVIEW_SHADOW_RATE sets it; anything that isn't a number in that range counts as 0.
 export function shadowPromptRate(value = process.env['CODE_REVIEW_SHADOW_RATE'] ?? ''): number {
   const rate = Number(value.trim() || '0');
   return Number.isFinite(rate) && rate >= 0 && rate <= 1 ? rate : 0;
 }
 
-// The diff goes to the reviewers in parts of up to maxChunkChars, each part to its own set of reviewers, so a large pull
-// request gets the same attention per line as a small one. Past maxChunks parts, files are listed but their hunks are
-// left out, and the summary says so. Each part costs about one more review.
+// The diff goes to the reviewers in parts of up to maxChunkChars, each part to its own set of reviewers, so a large
+// pull request gets the same attention per line as a small one. Past maxChunks parts, files are listed but their hunks
+// are left out, and the summary says so. Each part costs about one more review.
 export const maxChunkChars = 160_000;
 export const maxChunks = 6;
 export const maxConventionChars = 40_000;
@@ -201,5 +201,6 @@ export const maxFindingsCap = 100;
 export const minConfidence = 0.3;
 // Findings on the template's files listed in the summary for its repository, one per file and line.
 export const maxUpstreamFindings = 20;
-// The most lines a suggestion may replace, or write. Defined in threads.ts, which the acknowledgement loads before pnpm install.
+// The most lines a suggestion may replace, or write. Defined in threads.ts, which the acknowledgement loads before pnpm
+// install.
 export { maxSuggestionLines } from './threads.ts';

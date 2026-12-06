@@ -4,7 +4,8 @@
 // The finish step: completes the "Code review" check run when the publish step didn't, so it never stays in progress.
 // It runs after the review step, whatever happened to it: the review found no provider, failed, was cancelled, or
 // stopped before it began. The reason comes from the review step's status.json, or from the steps' outcomes when there
-// is none (finishStatus). Like the acknowledgement, it imports no npm package, so it works even when pnpm install failed.
+// is none (finishStatus). Like the acknowledgement, it imports no npm package, so it works even when pnpm install
+// failed.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

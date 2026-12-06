@@ -132,9 +132,9 @@ function pathGuard(checkout: string): HookCallback {
 
 // The agent's whole environment: the proxy address, a placeholder key, and the minimum to run. Nothing from this
 // process's environment, which holds the job's token-request variables and inputs, is passed on.
-// Prompt caching is on unless a call turns it off: a call with tools reads its earlier turns' prefix, and calls that share
-// a first block read each other's. The context, selection and synthesis calls have no tools and make one request each, so
-// they turn it off (issue #133).
+// Prompt caching is on unless a call turns it off: a call with tools reads its earlier turns' prefix, and calls that
+// share a first block read each other's. The context, selection and synthesis calls have no tools and make one request
+// each, so they turn it off (issue #133).
 // How long one model request may take unless its call asks for longer.
 export const defaultApiTimeoutMs = 5 * 60_000;
 
@@ -196,7 +196,8 @@ export interface AgentRequest {
   cache?: boolean;
   // How long one model request may take, when longer than the five minutes a review's calls get.
   apiTimeoutMs?: number;
-  // Called once, when the call's first model response arrives: by then the prompt's cache entry exists, so calls that share its first block can start and read it.
+  // Called once, when the call's first model response arrives: by then the prompt's cache entry exists, so calls that
+  // share its first block can start and read it.
   onFirstResponse?: () => void;
 }
 
@@ -284,7 +285,8 @@ async function callOnce<T>(run: AgentRun, request: AgentRequest): Promise<CallOu
   let apiErrorKind: SDKAssistantMessageError | undefined;
   let firstResponseMs: number | undefined;
   try {
-    // Loaded here, not at the top: a closed pull request's run records outcomes without pnpm install, and never gets this far.
+    // Loaded here, not at the top: a closed pull request's run records outcomes without pnpm install, and never gets
+    // this far.
     const query = run.query ?? (await import('@anthropic-ai/claude-agent-sdk')).query;
     for await (const message of query({ prompt: promptInput(request.prompt), options })) {
       if (message.type === 'result') result = message;
