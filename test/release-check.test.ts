@@ -34,6 +34,7 @@ test('shippedChanges keeps the files a consumer runs and leaves out tests, docs,
       'prompts/synthesis.md',
       'reviewers/tests.md',
       'guidance/testing.md',
+      'pnpm-workspace.yaml',
       'test/agent.test.ts',
       'docs/setup.md',
       '.github/workflows/ci.yml',
@@ -43,7 +44,14 @@ test('shippedChanges keeps the files a consumer runs and leaves out tests, docs,
       'docs/action.yml',
       'action.yml.bak',
     ]),
-    ['action.yml', 'src/agent.ts', 'prompts/synthesis.md', 'reviewers/tests.md', 'guidance/testing.md'],
+    [
+      'action.yml',
+      'src/agent.ts',
+      'prompts/synthesis.md',
+      'reviewers/tests.md',
+      'guidance/testing.md',
+      'pnpm-workspace.yaml',
+    ],
   );
 });
 
@@ -52,6 +60,14 @@ test('shippedChanges counts package.json only when its runtime dependencies chan
   assert.deepEqual(shippedChanges(['package.json'], pkg({ a: '1' }), pkg({ a: '1' }, { test: 'x' })), []);
   assert.deepEqual(shippedChanges(['package.json'], pkg({ a: '1' }), pkg({ a: '2' })), ['package.json dependencies']);
   assert.deepEqual(shippedChanges(['package.json'], undefined, pkg({ a: '1' })), ['package.json dependencies']);
+});
+
+test('shippedChanges counts package.json when its packageManager field changes', () => {
+  const pkg = (packageManager: string) => JSON.stringify({ packageManager });
+  assert.deepEqual(shippedChanges(['package.json'], pkg('pnpm@1.0.0'), pkg('pnpm@1.0.1')), [
+    'package.json packageManager',
+  ]);
+  assert.deepEqual(shippedChanges(['package.json'], pkg('pnpm@1.0.0'), pkg('pnpm@1.0.0')), []);
 });
 
 test('newestRelease reads the first release heading outside a code fence', () => {
