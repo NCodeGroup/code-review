@@ -1145,7 +1145,7 @@ test("action.yml gives the approver's key only to its token step, and its token 
   assert.doesNotMatch(steps.find((s) => s.id === 'review')?.text ?? '', /approver/);
 });
 
-test('action.yml acknowledges before setup-node and npm ci, and never lets the acknowledgement stop the review', () => {
+test('action.yml acknowledges before setup-node and pnpm install, and never lets the acknowledgement stop the review', () => {
   const steps = actionSteps();
   const index = (id: string) => steps.findIndex((s) => s.id === id);
   assert.deepEqual(
@@ -1158,10 +1158,12 @@ test('action.yml acknowledges before setup-node and npm ci, and never lets the a
       'ack-ignored',
       'ack-ignored-revoke',
       'setup-node',
+      'pnpm-path',
+      'setup-pnpm',
       'install',
       'review',
     ].map(index),
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   );
   for (const id of [
     'ack-decide',
@@ -1225,6 +1227,22 @@ test('action.yml restores no cache into the job that holds the model credentials
   for (const step of steps) assert.ok(!step.uses.startsWith('actions/cache'), step.name || step.id);
 });
 
+test('action.yml installs the engine with the pnpm its own package.json names, with no install script', () => {
+  const steps = actionSteps();
+  const byId = (id: string) => steps.find((s) => s.id === id);
+  const setup = byId('setup-pnpm');
+  const found = byId('pnpm-path');
+  const install = byId('install');
+  assert.ok(setup && found && install);
+  assert.ok(setup.uses.startsWith('pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'));
+  assert.equal(setup.with['package_json_file'], '${{ steps.pnpm-path.outputs.file }}');
+  assert.equal('cache' in setup.with, false);
+  assert.deepEqual(Object.keys(setup.env), []);
+  assert.ok(found.text.includes('realpath --relative-to="$GITHUB_WORKSPACE" "$GITHUB_ACTION_PATH/package.json"'));
+  assert.match(install.text, /run: pnpm install --frozen-lockfile --prod --ignore-scripts\n/);
+  for (const step of [found, setup, install]) assert.equal(step.if, "github.event.action != 'closed'", step.id);
+});
+
 test('action.yml passes the check run on to the publish and finish steps, and finishes it whatever happened to the review', () => {
   const steps = actionSteps();
   const publish = steps.find((s) => s.id === 'publish');
@@ -1282,7 +1300,7 @@ function loadedModules(file: string, seen = new Set<string>()): Set<string> {
   return seen;
 }
 
-test('the acknowledgement and finish scripts load no npm package, so they run before npm ci or after it failed', () => {
+test('the acknowledgement and finish scripts load no npm package, so they run before pnpm install or after it failed', () => {
   for (const script of ['acknowledge.ts', 'finish.ts']) {
     const loaded = [...loadedModules(path.join(root, 'src', script))];
     const packages = loaded.filter((m) => !m.startsWith('node:') && !path.isAbsolute(m));
@@ -1299,7 +1317,7 @@ test('the acknowledgement and finish scripts load no npm package, so they run be
   }
 });
 
-test("the review and publish scripts load no npm package before a model call, so a closed pull request's run skips npm ci", () => {
+test("the review and publish scripts load no npm package before a model call, so a closed pull request's run skips pnpm install", () => {
   for (const script of ['main.ts', 'publish.ts']) {
     const loaded = [...loadedModules(path.join(root, 'src', script))];
     const packages = loaded.filter((m) => !m.startsWith('node:') && !path.isAbsolute(m));

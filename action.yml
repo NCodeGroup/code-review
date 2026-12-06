@@ -71,7 +71,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # The acknowledgement: a sign on the pull request within seconds, before setup-node and npm ci, which are most of the
+    # The acknowledgement: a sign on the pull request within seconds, before setup-node and pnpm install, which are most of the
     # wait. It runs with the runner's own node and no npm package, and continues on error: without it, the review runs
     # as before. This step holds only the read-only token and makes the review step's own decision, so a fork's pull
     # request without review-forks, a fork's draft on an automatic run, an automatic run on a commit already reviewed and
@@ -163,21 +163,39 @@ runs:
         CODE_REVIEW_APP_TOKEN: ${{ steps.ack-ignored-token.outputs.token }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" revoke
 
-    # No cache: setup-node would restore npm's cache by itself when a package.json in the workspace names npm as its package
-    # manager, and a restored cache is written as-is into the job that holds the model credentials (README, Timings).
+    # No cache: setup-node would restore the package manager's cache by itself when a package.json in the workspace
+    # names one, and a restored cache is written as-is into the job that holds the model credentials (README, Timings).
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       id: setup-node
       with:
         node-version: 24
         package-manager-cache: false
 
-    # A closed pull request's run records outcomes with no model call and loads no npm package, so it skips the install.
+    # pnpm/action-setup reads the packageManager field from a path relative to the workspace, which is the caller's
+    # repository, so this gives it the action's own package.json from there (ADR-0202).
+    - name: Find the action's package.json
+      id: pnpm-path
+      if: github.event.action != 'closed'
+      shell: bash
+      run: echo "file=$(realpath --relative-to="$GITHUB_WORKSPACE" "$GITHUB_ACTION_PATH/package.json")" >> "$GITHUB_OUTPUT"
+
+    # Installs the pnpm version that package.json names, into the runner's temporary folder and with no store cache.
+    # pnpm stays on PATH for the job's later steps.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      id: setup-pnpm
+      if: github.event.action != 'closed'
+      with:
+        package_json_file: ${{ steps.pnpm-path.outputs.file }}
+        dest: ${{ runner.temp }}/code-review-pnpm
+
+    # A closed pull request's run records outcomes with no model call and loads no npm package, so it skips the install,
+    # which runs no install script.
     - name: Install the engine
       id: install
       if: github.event.action != 'closed'
       shell: bash
       working-directory: ${{ github.action_path }}
-      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      run: pnpm install --frozen-lockfile --prod --ignore-scripts
 
     # The model credentials stay in this step's process; the agents it starts get a proxy address and a placeholder.
     # Neither the app's private key nor a token minted from it is in this step's environment.
