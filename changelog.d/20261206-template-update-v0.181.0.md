@@ -1,0 +1,3 @@
+### Changed
+
+- The repository follows project-template v0.181.0: a decision record sets the stack of a web frontend a project ships, TypeScript, React and MUI, built with Vite and tested with Vitest, loading nothing from another site at run time, Astro Starlight through NCodeGroup/docs for a documentation site, and a look vendored from an NCodeGroup/brand release for NCode Group's projects, and `/plan-feature`, `/plan-issue` and `/decompose-issue` name it ([project-template#862](https://github.com/NCodeGroup/project-template/issues/862), [project-template ADR-0095](docs/decisions/project-template/0095-a-web-frontend-uses-typescript-react-and-mui-and-a-documentation-site-uses-starlight.md)).
