@@ -24,7 +24,7 @@ export interface CachedVerdict {
   severity: Severity;
   title: string;
   problem: string;
-  // Set by npm run eval:confirm once the maintainer has added the finding to cases.json.
+  // Set by pnpm run eval:confirm once the maintainer has added the finding to cases.json.
   confirmed?: 'expect' | 'mustNotFlag';
 }
 

@@ -18,7 +18,8 @@ consumer pins a release.
 
 `main` takes only pull requests, so a workflow can't write the release section after the merge (ADR-1006). A consumer's
 run loads `action.yml`, `src/`, `prompts/`, `reviewers/` and `guidance/`, and installs `package.json`'s runtime
-dependencies with `npm ci --omit=dev`. Tests, docs, CI, training, evals and tools ship nothing.
+dependencies with the pnpm its `packageManager` field names, under `pnpm-workspace.yaml`'s settings, with
+`pnpm install --frozen-lockfile --prod`. Tests, docs, CI, training, evals and tools ship nothing.
 
 ## Decision
 
@@ -26,15 +27,15 @@ A pull request that changes what a consumer runs must add a new release section 
 until it does. Its merge then always tags and publishes that version through `tag-release.yml`.
 
 - `tools/release-check.ts` runs in CI's `test` job, the required check, on every pull request. It lists the changed
-  files under `action.yml`, `src/`, `prompts/`, `reviewers/` and `guidance/`, and `package.json` when its
-  `dependencies` changed.
+  files under `action.yml`, `src/`, `prompts/`, `reviewers/`, `guidance/` and `pnpm-workspace.yaml`, and `package.json`
+  when its `dependencies` or its `packageManager` changed.
 - When any are listed, the pull request's newest `## [x.y.z] - YYYY-MM-DD` section must be newer than the base branch's
   and list its changes, as `tools/release-notes.ts` checks before a release. Otherwise the check fails and names the
   files.
 - A pull request that changes nothing a consumer runs needs no section and releases nothing, as ADR-1006 and
   project-template ADR-0032 say.
 - Dependabot's pull requests skip the check: Dependabot can't write the changelog, so its updates ship with the next
-  release. So does a change to `package-lock.json` alone, which only Dependabot makes in practice.
+  release. So does a change to `pnpm-lock.yaml` alone, which only Dependabot makes in practice.
 - When another pull request lands the same version first, the check fails on the next run against the new base, and
   the author renumbers the section, as `/ship-plan` does.
 

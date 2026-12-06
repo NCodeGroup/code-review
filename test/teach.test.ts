@@ -205,7 +205,7 @@ test('planTeaching for teach org opens the issue in NCodeGroup/code-review, with
   assert.equal(open.teaching.target, 'NCodeGroup/code-review');
   assert.match(open.teaching.body, /^<!-- ncode-review:guidance scope=org -->/);
   assert.match(open.teaching.body, /NCodeGroup-wide review rule .* on \[NCodeGroup\/code-review#7\]/);
-  assert.match(open.teaching.body, /`npm run train`/);
+  assert.match(open.teaching.body, /`pnpm run train`/);
   const hidden = await planTeaching(
     command,
     {
@@ -622,7 +622,7 @@ test('withTaughtRules writes the taught rules into their own section of feedback
   const written = withTaughtRules(feedback, rules);
   assert.equal(
     written,
-    `${feedback}\n## Taught with /review teach\n\n<!-- Written by \`npm run train\` from the closed \`review-guidance\` issues in NCodeGroup/code-review; each run rewrites this section, so change a rule in its issue. -->\n\n- First. ([NCodeGroup/code-review#3](https://github.com/NCodeGroup/code-review/issues/3))\n- Second.\n  Two lines. ([NCodeGroup/code-review#9](https://github.com/NCodeGroup/code-review/issues/9))\n`,
+    `${feedback}\n## Taught with /review teach\n\n<!-- Written by \`pnpm run train\` from the closed \`review-guidance\` issues in NCodeGroup/code-review; each run rewrites this section, so change a rule in its issue. -->\n\n- First. ([NCodeGroup/code-review#3](https://github.com/NCodeGroup/code-review/issues/3))\n- Second.\n  Two lines. ([NCodeGroup/code-review#9](https://github.com/NCodeGroup/code-review/issues/9))\n`,
   );
   assert.equal(withTaughtRules(written, rules), written, 'a second run changes nothing');
   assert.equal(withTaughtRules(written, []), feedback, 'no rules removes the section');

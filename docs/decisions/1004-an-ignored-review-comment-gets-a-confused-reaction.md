@@ -30,7 +30,7 @@ command, gets a 😕 (`confused`) reaction.
 1. A reply that lists the accepted shapes. It gives more help, but it is a comment that agents may answer, and it needs
    the same token.
 2. The `ack-token` step for both cases. It widens the token with `checks: write` for a reaction that never needs it.
-3. A token minted after the agents exit. The reaction waits for setup-node and `npm ci`, which are most of the wait.
+3. A token minted after the agents exit. The reaction waits for setup-node and `pnpm install`, which are most of the wait.
 4. A reaction with a separate, narrow token.
 
 The reaction with a separate, narrow token wins: the author sees it within seconds, no comment is added, and the

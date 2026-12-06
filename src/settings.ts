@@ -20,7 +20,7 @@ import {
 } from './config.ts';
 
 // The yaml library is loaded on first use, not at the top: a closed pull request's run loads this module and
-// src/template.ts through gather.ts without npm ci, and never reads settings or the template's copier.yml.
+// src/template.ts through gather.ts without pnpm install, and never reads settings or the template's copier.yml.
 const requireHere = createRequire(import.meta.url);
 let yamlLibrary: typeof Yaml | undefined;
 export const yaml = (): typeof Yaml => (yamlLibrary ??= requireHere('yaml') as typeof Yaml);

@@ -4,7 +4,7 @@
 // Compares two eval outputs: recall, precision, findings per pull request and cost, then the per-case differences.
 // Recall varies by about 2 caught concerns from run to run, so a recall difference of 2 or less is flagged as noise.
 //
-//   npm run eval:compare -- <a.json> <b.json>
+//   pnpm run eval:compare -- <a.json> <b.json>
 //
 // A bare label, such as `baseline`, reads evals/out/baseline.json.
 
@@ -172,7 +172,7 @@ export function outputPath(arg: string, root: string): string {
 
 function main(): void {
   const [first, second] = process.argv.slice(2);
-  if (!first || !second) throw new Error('Usage: npm run eval:compare -- <a.json> <b.json>');
+  if (!first || !second) throw new Error('Usage: pnpm run eval:compare -- <a.json> <b.json>');
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const name = (file: string) => path.basename(file, '.json');
   const [fa, fb] = [outputPath(first, root), outputPath(second, root)];

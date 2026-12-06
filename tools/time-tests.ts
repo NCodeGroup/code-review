@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Times each test file: it runs every test file in a node process of its own, one at a time, and prints how long each
-// took, slowest first, to find what sets `npm test`'s wall time.
+// took, slowest first, to find what sets `pnpm test`'s wall time.
 //
 //   node tools/time-tests.ts [--file test/log.test.ts] [--max-ms 5000]
 //

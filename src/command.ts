@@ -8,14 +8,14 @@
 // The gate reads only the comment's author_association, so a private organization member's /review is ignored, unlike
 // their description (see writers.ts). That is on purpose: the workflow's `if:` checks the same association before the
 // engine starts, and a permission lookup there would let more people start a run that holds the model credentials.
-// The set lives here, not in writers.ts, because the acknowledgement loads this file before npm ci and must not load
-// config.ts; writers.ts imports it from here.
+// The set lives here, not in writers.ts, because the acknowledgement loads this file before pnpm install and must not
+// load config.ts; writers.ts imports it from here.
 
 // The author associations that name a writer, for the /review command, writers.ts and the replies outcomes count.
 export const writerAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
-// Which finding `/review explain` asks about: an id such as F3, which means the newest review's F3; a link to one of the
-// bot's inline finding comments; or something that is neither, which gets the list of valid ids.
+// Which finding `/review explain` asks about: an id such as F3, which means the newest review's F3; a link to one of
+// the bot's inline finding comments; or something that is neither, which gets the list of valid ids.
 export type FindingRef =
   | { kind: 'id'; id: string }
   | { kind: 'url'; host: string; repository: string; number: number; commentId: number }
@@ -74,13 +74,15 @@ function parseTeach(rest: string): Extract<Command, { kind: 'teach' }> {
   return { kind: 'teach', scope: 'repository', rule: rest };
 }
 
-// A Markdown thematic break, such as the `---` a signature or an agent's attribution footer starts with, ends the command.
+// A Markdown thematic break, such as the `---` a signature or an agent's attribution footer starts with, ends the
+// command.
 const footerRule = /^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*\r?$/m;
 
 // The command is the comment's first line, so a footer or a sentence below it doesn't stop a review, while a first line
-// that merely mentions /review doesn't start one. Everything from a thematic-break line on is dropped, so a footer never
-// reaches an explain question or a taught rule. The words match in any case, as the workflow's `startsWith` does.
-// `/review explain <ref>` may still go on with a question, and `/review teach` with a rule, on the same line or the next ones.
+// that merely mentions /review doesn't start one. Everything from a thematic-break line on is dropped, so a footer
+// never reaches an explain question or a taught rule. The words match in any case, as the workflow's `startsWith` does.
+// `/review explain <ref>` may still go on with a question, and `/review teach` with a rule, on the same line or the
+// next ones.
 export function parseCommand(body: string): Command | undefined {
   const whole = body.trim();
   const rule = footerRule.exec(whole);
@@ -110,9 +112,9 @@ export function commandFromEvent(event: CommentEvent): { command: Command; numbe
 
 // The id of a writer's top-level comment on a pull request that starts with /review but is not a command, such as
 // `/review please`, so the run can tell its author with a reaction that no review started. `/reviewer` and `/reviewed`
-// are no attempt at a command and get nothing. The raw body is read, not trimmed, as the workflow's `startsWith` reads it.
-// A closed pull request gets nothing either (the workflow admits only `/review explain` and `/review teach` there); an
-// absent state counts as open.
+// are no attempt at a command and get nothing. The raw body is read, not trimmed, as the workflow's `startsWith` reads
+// it. A closed pull request gets nothing either (the workflow admits only `/review explain` and `/review teach` there);
+// an absent state counts as open.
 export function ignoredCommentId(event: CommentEvent): number | undefined {
   if (!event.issue?.pull_request || typeof event.issue.number !== 'number') return undefined;
   if (typeof event.issue.state === 'string' && event.issue.state !== 'open') return undefined;
@@ -125,7 +127,7 @@ export function ignoredCommentId(event: CommentEvent): number | undefined {
 }
 
 // Reads the action's `review-forks` input: on only for `true`, as `approveOn` reads `approve`. Like the rest of this
-// file it imports nothing, because the acknowledgement loads it before npm ci.
+// file it imports nothing, because the acknowledgement loads it before pnpm install.
 export function reviewForksOn(value: string | undefined): boolean {
   return value?.trim().toLowerCase() === 'true';
 }
@@ -161,8 +163,8 @@ export async function skipReason(
 }
 
 // The skip rules for one run. A /review comment reviews a commit again on purpose, so the reviewed head is never looked
-// up and, with `reviewForks` on, it reviews a fork's draft too. An automatic run also skips a head already reviewed, and
-// with `reviewForks` on it skips a fork's draft, which is reviewed once it is marked ready for review.
+// up and, with `reviewForks` on, it reviews a fork's draft too. An automatic run also skips a head already reviewed,
+// and with `reviewForks` on it skips a fork's draft, which is reviewed once it is marked ready for review.
 export async function skipReasonFor(
   trigger: 'comment' | 'automatic',
   pullRequest: Parameters<typeof skipReason>[0],
@@ -186,11 +188,11 @@ export type RunDecision<P extends PullRequestLike> =
   | { run: true; command: Command; number: number; pullRequest: P; commentId?: number }
   | { run: false; reason: string };
 
-// Whether this run does anything, and what: a command from a writer's comment, or an automatic review, on a pull request
-// that isn't from a fork, or on one that is when `options.reviewForks` is on (an automatic run still skips a fork's
-// draft). The review step decides with this. A closed pull request is never reviewed: its run records outcomes instead.
-// `readPullRequest` reads the pull request a comment is on, and `reviewedHead` the head the bot last reviewed; a comment
-// that isn't a command, or a closed pull request, costs no API call.
+// Whether this run does anything, and what: a command from a writer's comment, or an automatic review, on a pull
+// request that isn't from a fork, or on one that is when `options.reviewForks` is on (an automatic run still skips a
+// fork's draft). The review step decides with this. A closed pull request is never reviewed: its run records outcomes
+// instead. `readPullRequest` reads the pull request a comment is on, and `reviewedHead` the head the bot last reviewed;
+// a comment that isn't a command, or a closed pull request, costs no API call.
 export async function decideRun<P extends PullRequestLike>(
   event: CommentEvent & { pull_request?: P },
   repository: string,

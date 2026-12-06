@@ -14,17 +14,25 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { linesWithFences, listsChanges, releaseNotes } from './release-notes.ts';
 
-// What a consumer's run of the action loads: action.yml, the engine, the prompts, the reviewers' charters and the
-// learned guidance. package.json counts only for its runtime dependencies, which action.yml installs with npm ci
-// --omit=dev.
-export const shippedPaths = ['action.yml', 'src/', 'prompts/', 'reviewers/', 'guidance/'];
+// What a consumer's run of the action loads: action.yml, the engine, the prompts, the reviewers' charters, the learned
+// guidance and pnpm's settings. package.json counts for its runtime dependencies, which action.yml installs with
+// pnpm install --frozen-lockfile --prod, and for its packageManager field, the pnpm version it installs them with.
+export const shippedPaths = ['action.yml', 'src/', 'prompts/', 'reviewers/', 'guidance/', 'pnpm-workspace.yaml'];
 
-// The changed files a consumer runs, with "package.json dependencies" when the runtime dependencies changed.
+// The changed files a consumer runs, with "package.json dependencies" when the runtime dependencies changed and
+// "package.json packageManager" when the pnpm version the action installs changed.
 export function shippedChanges(files: readonly string[], basePackage?: string, headPackage?: string): string[] {
   const changed = files.filter((file) => shippedPaths.some((p) => (p.endsWith('/') ? file.startsWith(p) : file === p)));
   if (files.includes('package.json') && dependencies(basePackage) !== dependencies(headPackage))
     changed.push('package.json dependencies');
+  if (files.includes('package.json') && packageManager(basePackage) !== packageManager(headPackage))
+    changed.push('package.json packageManager');
   return changed;
+}
+
+function packageManager(packageJson: string | undefined): string {
+  if (packageJson === undefined) return '';
+  return (JSON.parse(packageJson) as { packageManager?: string }).packageManager ?? '';
 }
 
 function dependencies(packageJson: string | undefined): string {

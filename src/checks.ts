@@ -3,7 +3,7 @@
 
 // The "Code review" check run through a run's life: created in progress by the acknowledgement, within seconds of the
 // event, then completed by the publish step with the review, or by the finish step with why there's no review. Nothing
-// here imports an npm package: the acknowledgement runs it with the runner's own node, before npm ci.
+// here imports an npm package: the acknowledgement runs it with the runner's own node, before pnpm install.
 
 import { errorText } from './comments.ts';
 import type { Api } from './github.ts';
@@ -149,9 +149,11 @@ export function stoppedRecord(
   return { json: JSON.stringify(safe, null, 2), output: headSha ? 'stopped=true\n' : '' };
 }
 
-// The outcomes of setup-node, npm ci, the review and the publish step, empty for a step that didn't run.
+// The outcomes of setup-node, pnpm/action-setup, pnpm install, the review and the publish step, empty for a step
+// that didn't run.
 export interface StepOutcomes {
   setup?: string;
+  pnpm?: string;
   install?: string;
   review?: string;
   publish?: string;
@@ -161,6 +163,7 @@ export interface StepOutcomes {
 export function stepOutcomesFrom(env: NodeJS.ProcessEnv): StepOutcomes {
   return {
     setup: env['CODE_REVIEW_SETUP_OUTCOME'] ?? '',
+    pnpm: env['CODE_REVIEW_PNPM_OUTCOME'] ?? '',
     install: env['CODE_REVIEW_INSTALL_OUTCOME'] ?? '',
     review: env['CODE_REVIEW_REVIEW_OUTCOME'] ?? '',
     publish: env['CODE_REVIEW_PUBLISH_OUTCOME'] ?? '',
@@ -170,7 +173,7 @@ export function stepOutcomesFrom(env: NodeJS.ProcessEnv): StepOutcomes {
 // The status when the review step left none: the run was cancelled, it stopped before the review step finished, or the
 // review finished and its results couldn't be posted.
 export function stoppedStatus(outcomes: StepOutcomes, url?: string): RunStatus {
-  const all = [outcomes.setup, outcomes.install, outcomes.review, outcomes.publish];
+  const all = [outcomes.setup, outcomes.pnpm, outcomes.install, outcomes.review, outcomes.publish];
   if (all.includes('cancelled')) {
     return {
       conclusion: 'cancelled',

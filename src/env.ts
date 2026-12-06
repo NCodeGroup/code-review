@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Reading the action's environment variables. Nothing here imports an npm package: the acknowledgement runs it with the
-// runner's own node, before npm ci.
+// runner's own node, before pnpm install.
 
 export function required(name: string, env: NodeJS.ProcessEnv = process.env): string {
   const value = env[name];

@@ -26,7 +26,7 @@ columns, and the recommended rules with five off:
 `noExplicitAny` is off in `test/`, and each remaining `any` in other code carries a `biome-ignore` comment with its
 reason.
 
-`npm run lint` (`biome ci --error-on-warnings .`) runs in CI and in the landing gate. `npm run format`
+`pnpm run lint` (`biome ci --error-on-warnings .`) runs in CI and in the landing gate. `pnpm run format`
 (`biome check --write .`) applies the fixes.
 
 ## Options considered
@@ -40,7 +40,7 @@ reason.
 ## Consequences
 
 - One reformat commit touches most files.
-- A Biome update can change formatting, and its Dependabot pull request then fails CI until `npm run format` runs on
+- A Biome update can change formatting, and its Dependabot pull request then fails CI until `pnpm run format` runs on
   that branch.
 - Markdown, JSON and YAML aren't formatted.
 

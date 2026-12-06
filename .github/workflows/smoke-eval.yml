@@ -48,7 +48,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The precision judge's Opus calls are left out: the gate reads caught and the must-not case only.
       - name: Run the smoke subset

@@ -86,13 +86,13 @@ The [passing criteria](https://www.bestpractices.dev/en/criteria/0), 67 in all.
 | `build_common_tools` | SUGGESTED | yes | no | **Check**: Met with the language's usual build tools; N/A without a build. |
 | `build_floss_tools` | SHOULD | yes | no | **Check**: Met when every build tool is FLOSS; N/A without a build. |
 | `test` | MUST | no | no | **Check**: Met once the project has an automated test suite: [CONTRIBUTING.md](../CONTRIBUTING.md) names its command, and `.github/workflows/ci.yml` runs it. |
-| `test_invocation` | SHOULD | no | no | **Met**: `npm test`, the test command [CONTRIBUTING.md](../CONTRIBUTING.md) names. |
+| `test_invocation` | SHOULD | no | no | **Met**: `pnpm test`, the test command [CONTRIBUTING.md](../CONTRIBUTING.md) names. |
 | `test_most` | SUGGESTED | no | no | **Met**: CI fails below 90% of the statements and 80% of the branches (`.template/Test-Coverage.ps1`); cite a passing run's figures. |
 | `test_continuous_integration` | SUGGESTED | no | no | **Met**: `.github/workflows/ci.yml` runs the build and the tests on every pull request. |
 | `test_policy` | MUST | no | no | **Met**: [CONTRIBUTING.md](../CONTRIBUTING.md) says that a change that adds or changes behavior adds or updates the automated tests that cover it. |
 | `tests_are_added` | MUST | no | no | **Check**: cite recent pull requests that added a feature and its tests. |
 | `tests_documented_added` | SUGGESTED | no | no | **Met**: [CONTRIBUTING.md](../CONTRIBUTING.md) says that a change that adds or changes behavior adds or updates the automated tests that cover it. |
-| `warnings` | MUST | yes | no | **Met**: CI and the Landing gate run Biome's linter, `npm run lint`. |
+| `warnings` | MUST | yes | no | **Met**: CI and the Landing gate run Biome's linter, `pnpm run lint`. |
 | `warnings_fixed` | MUST | yes | no | **Met**: `biome ci --error-on-warnings` fails CI on a warning. |
 | `warnings_strict` | SUGGESTED | yes | no | **Check**: Met when the strictest practical settings are on. |
 
@@ -175,7 +175,7 @@ The [silver criteria](https://www.bestpractices.dev/en/criteria/1), 55 in all.
 | Criterion | Req | N/A | URL | Answer and evidence |
 | --- | --- | --- | --- | --- |
 | `coding_standards` | MUST | yes | yes | **Met**: [AGENTS.md](../AGENTS.md) and the instruction files it lists, and `.editorconfig`. |
-| `coding_standards_enforced` | MUST | yes | no | **Met**: CI and the Landing gate run `npm run lint`, Biome's formatter and linter, with the rules in `biome.json` ([ADR-0201](decisions/project-template/0201-biome-lints-and-formats-javascript-and-typescript.md)). |
+| `coding_standards_enforced` | MUST | yes | no | **Met**: CI and the Landing gate run `pnpm run lint`, Biome's formatter and linter, with the rules in `biome.json` ([ADR-0201](decisions/project-template/0201-biome-lints-and-formats-javascript-and-typescript.md)). |
 | `build_standard_variables` | MUST | yes | no | **N/A**: it applies only to a build that makes native binaries. |
 | `build_preserve_debug` | SHOULD | yes | no | **Check**: N/A without a build or an installation step. |
 | `build_non_recursive` | MUST | yes | no | **Check**: N/A without a build system. |
@@ -249,7 +249,7 @@ The [gold criteria](https://www.bestpractices.dev/en/criteria/2), 23 in all.
 | `code_review_standards` | MUST | yes | yes | **Met**: [CONTRIBUTING.md](../CONTRIBUTING.md) says what a reviewer checks in each pull request and when one is acceptable. |
 | `two_person_review` | MUST | no | no | **Person**: at least half of the changes reviewed before release by someone other than their author; Unmet with one maintainer, as NCode Review's approval is a bot's. |
 | `build_reproducible` | MUST | yes | yes | **Check**: N/A when no build occurs; otherwise Met once a rebuild of a release's tag is shown to match it. |
-| `test_invocation` | MUST | no | yes | **Met**: `npm test`, the test command [CONTRIBUTING.md](../CONTRIBUTING.md) names. |
+| `test_invocation` | MUST | no | yes | **Met**: `pnpm test`, the test command [CONTRIBUTING.md](../CONTRIBUTING.md) names. |
 | `test_continuous_integration` | MUST | no | yes | **Met**: `.github/workflows/ci.yml` runs the build and the tests on every pull request. |
 | `test_statement_coverage90` | MUST | yes | no | **Met**: CI fails below 90% of the statements (`.template/Test-Coverage.ps1`, [ADR-0026](decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md)); cite a passing run's figure. |
 | `test_branch_coverage80` | MUST | yes | no | **Met**: CI fails below 80% of the branches (`.template/Test-Coverage.ps1`); cite a passing run's figure. |

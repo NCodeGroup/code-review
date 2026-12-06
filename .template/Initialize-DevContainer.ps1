@@ -14,6 +14,7 @@
     docs/decisions/project-template/). The template's tests fail when the two drift apart.
     The workflow's Node.js setup has a stand-in here: .template/Initialize-Nvs.ps1 installs the .node-version release
     with nvs and sets up the bash and PowerShell profiles to use it.
+    The workflow's pnpm setup has one too: pnpm comes from npm.
     A step the project adds to copilot-setup-steps.yml doesn't reach this script: add it to devcontainer.json's
     postCreateCommand, which is the project's.
 
@@ -48,6 +49,12 @@ function Test-HashFiles([string[]]$Pattern) {
     ./.template/Initialize-Nvs.ps1
     . ./.template/Use-Node.ps1
 }
-if (Test-HashFiles 'package-lock.json') {
-    npm ci
+# The pnpm version package.json's packageManager field names, else the latest (ADR-0202).
+if (Test-HashFiles 'package.json') {
+    $packageManager = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).packageManager
+    $pnpm = if ("$packageManager" -cmatch '^pnpm@([^+\s]+)') { "pnpm@$($Matches[1])" } else { 'pnpm' }
+    npm install --global $pnpm
+}
+if (Test-HashFiles 'pnpm-lock.yaml') {
+    pnpm install --frozen-lockfile
 }

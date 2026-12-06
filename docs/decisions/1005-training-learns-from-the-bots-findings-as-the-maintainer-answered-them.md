@@ -54,7 +54,7 @@ The third wins, with the first two's gaps closed by the prompt changes and `trai
 
 ## Consequences
 
-- The guidance reflects these lessons only after the maintainer runs `npm run train` on Bedrock and reviews `guidance/`
+- The guidance reflects these lessons only after the maintainer runs `pnpm run train` on Bedrock and reviews `guidance/`
   in a pull request.
 - The autopilot's replies post as the maintainer's account, so a mistaken `Autopilot: not changed` can teach a wrong
   rule. The review of the guidance pull request catches it, and `training/feedback.md` corrects it.

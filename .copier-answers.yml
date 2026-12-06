@@ -1,9 +1,9 @@
 # Written by Copier; never edit by hand. Change an answer with .template\Update-Project.ps1 -Data.
-_commit: v0.175.0
+_commit: v0.180.0
 _src_path: https://github.com/NCodeGroup/project-template.git
 author_name: NCode Group
 best_practices_project: '16752'
-build_command: npm run typecheck
+build_command: pnpm run typecheck
 code_review: true
 conduct_contact: ''
 contributions: curated
@@ -11,12 +11,12 @@ coverage_gate: true
 file_headers: true
 license: Apache-2.0
 node_lint: true
-package_manager: npm
+package_manager: pnpm
 project_description: 'AI pull request review for NCodeGroup repositories: a GitHub
     composite action on the Claude Agent SDK'
 project_name: code-review
 stack: node
-test_command: npm test
+test_command: pnpm test
 uses_node: true
 workflow_tools:
 - claude
