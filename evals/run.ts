@@ -10,8 +10,8 @@
 //
 // Writes evals/out/<label>.json with every finding, the judge's verdicts, precision, findings per case and the cost.
 // Unmatched blockers and should-fixes are judged for precision (evals/precision.ts); verdicts are cached in
-// evals/verdicts.json. --precision off skips that judge and its Opus calls. npm run eval:compare compares two outputs;
-// npm run eval:confirm adds verdicts to the cases. --subset names a set of cases in evals/cases.ts.
+// evals/verdicts.json. --precision off skips that judge and its Opus calls. pnpm run eval:compare compares two outputs;
+// pnpm run eval:confirm adds verdicts to the cases. --subset names a set of cases in evals/cases.ts.
 // Shadow reviewers (a charter marked shadow: true, or --shadow, which sets CODE_REVIEW_SHADOW) are scored on their own:
 // their catches and must-not violations are reported apart from the live reviewers', which never include them. Their
 // findings are never posted, so precision never counts them.
@@ -381,7 +381,7 @@ async function main(): Promise<void> {
   // measures what the bot learned in general. --guidance full uses the production guidance instead.
   const guidance = path.join(root, arg('guidance') === 'full' ? 'guidance' : 'guidance-holdout');
   if (!existsSync(guidance))
-    throw new Error(`${path.basename(guidance)}/ is missing; run npm run train -- --generalize-only first.`);
+    throw new Error(`${path.basename(guidance)}/ is missing; run pnpm run train -- --generalize-only first.`);
   console.log(`Guidance: ${path.basename(guidance)}/`);
   const proxy = await startProxy({ bedrockKey: key });
   const run: AgentRun = { provider: 'bedrock', proxyUrl: proxy.url };

@@ -4,8 +4,8 @@
 // Lets the maintainer confirm the precision judge's verdicts, growing the eval set: a confirmed real finding becomes an
 // expected concern of its case in evals/cases.json, a confirmed not-real one a must-not-flag concern.
 //
-//   npm run eval:confirm [-- --verdict real|not-real|unsure] [--sample 5]
-//   npm run eval:confirm -- --case <id> --fingerprint <fp> [--as expect|must-not]
+//   pnpm run eval:confirm [-- --verdict real|not-real|unsure] [--sample 5]
+//   pnpm run eval:confirm -- --case <id> --fingerprint <fp> [--as expect|must-not]
 //
 // Without --case it lists the verdicts in evals/verdicts.json that nobody has confirmed yet; --sample picks that many of each
 // verdict at random. Confirming adds the concern, and records the confirmation, and the maintainer's verdict, in the
@@ -67,7 +67,7 @@ export function confirm(
   as?: Confirmation,
 ): Concern {
   const entry = cache[caseId]?.[fingerprint];
-  if (!entry) throw new Error(`No verdict for ${fingerprint} in case ${caseId}; npm run eval:confirm lists them.`);
+  if (!entry) throw new Error(`No verdict for ${fingerprint} in case ${caseId}; pnpm run eval:confirm lists them.`);
   if (entry.confirmed) throw new Error(`${fingerprint} in case ${caseId} is already confirmed as ${entry.confirmed}.`);
   const target = cases.find((c) => c.id === caseId);
   if (!target) throw new Error(`No case ${caseId} in evals/cases.json.`);
