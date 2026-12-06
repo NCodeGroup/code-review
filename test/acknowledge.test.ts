@@ -492,6 +492,10 @@ test('stoppedStatus reads a cancelled step as a cancelled run', () => {
     'cancelled',
   );
   assert.equal(
+    stoppedStatus({ setup: 'success', pnpm: 'cancelled', install: 'skipped', review: '', publish: '' }).conclusion,
+    'cancelled',
+  );
+  assert.equal(
     stoppedStatus({ setup: 'success', install: 'success', review: 'success', publish: 'cancelled' }).conclusion,
     'cancelled',
   );
@@ -543,7 +547,13 @@ test('stepOutcomesFrom reads each step outcome by name, empty for a step that di
     CODE_REVIEW_INSTALL_OUTCOME: 'failure',
     CODE_REVIEW_PUBLISH_OUTCOME: 'skipped',
   };
-  assert.deepEqual(stepOutcomesFrom(env), { setup: 'success', install: 'failure', review: '', publish: 'skipped' });
+  assert.deepEqual(stepOutcomesFrom(env), {
+    setup: 'success',
+    pnpm: '',
+    install: 'failure',
+    review: '',
+    publish: 'skipped',
+  });
 });
 
 const token = 'app-token-value';
@@ -1278,6 +1288,7 @@ test('action.yml passes the check run on to the publish and finish steps, and fi
     Object.fromEntries(Object.entries(finish?.env ?? {}).filter(([name]) => name.endsWith('_OUTCOME'))),
     {
       CODE_REVIEW_SETUP_OUTCOME: '${{ steps.setup-node.outcome }}',
+      CODE_REVIEW_PNPM_OUTCOME: '${{ steps.setup-pnpm.outcome }}',
       CODE_REVIEW_INSTALL_OUTCOME: '${{ steps.install.outcome }}',
       CODE_REVIEW_REVIEW_OUTCOME: '${{ steps.review.outcome }}',
       CODE_REVIEW_PUBLISH_OUTCOME: '${{ steps.publish.outcome }}',

@@ -303,6 +303,7 @@ runs:
         CODE_REVIEW_CHECK_RUN_ID: ${{ steps.ack.outputs.check-run-id }}
         CODE_REVIEW_CHECK_RUN_SHA: ${{ steps.ack.outputs.head-sha }}
         CODE_REVIEW_SETUP_OUTCOME: ${{ steps.setup-node.outcome }}
+        CODE_REVIEW_PNPM_OUTCOME: ${{ steps.setup-pnpm.outcome }}
         CODE_REVIEW_INSTALL_OUTCOME: ${{ steps.install.outcome }}
         CODE_REVIEW_REVIEW_OUTCOME: ${{ steps.review.outcome }}
         CODE_REVIEW_PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
