@@ -111,7 +111,7 @@ export function issueBody(
   parts.push(
     '### To do',
     scope === 'org'
-      ? 'Close this issue as completed to accept the rule: `npm run train` copies the rules of closed `review-guidance` issues in NCodeGroup/code-review into `training/feedback.md`, which every generalization of `guidance/` follows. Close it as not planned to drop it.'
+      ? 'Close this issue as completed to accept the rule: `pnpm run train` copies the rules of closed `review-guidance` issues in NCodeGroup/code-review into `training/feedback.md`, which every generalization of `guidance/` follows. Close it as not planned to drop it.'
       : "Add the rule to this repository's `.github/code-review/guidance.md` in a pull request, then close this issue. Close it as not planned to drop it.",
   );
   return parts.join('\n\n');

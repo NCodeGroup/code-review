@@ -83,7 +83,7 @@ export function withTaughtRules(feedback: string, rules: TaughtRule[], repositor
   const section = [
     heading,
     '',
-    `<!-- Written by \`npm run train\` from the closed \`${guidanceLabel}\` issues in ${repository}; each run rewrites this section, so change a rule in its issue. -->`,
+    `<!-- Written by \`pnpm run train\` from the closed \`${guidanceLabel}\` issues in ${repository}; each run rewrites this section, so change a rule in its issue. -->`,
     '',
     ...bullets,
   ].join('\n');
