@@ -1,6 +1,6 @@
 # 0202. Node.js packages are installed with pnpm
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0203)
 - **Date:** 2026-12-06
 
 ## Context
