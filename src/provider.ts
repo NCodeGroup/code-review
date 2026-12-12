@@ -11,15 +11,21 @@ import { NoProviderError } from './no-provider.ts';
 export interface ProviderChoice {
   provider: Provider;
   reason: string;
+  // Bedrock throttled the run's key or was over its quota when the run chose its provider, a refusal that can pass.
+  // False when Bedrock accepted the key or refused it (HTTP 401 or 403), and when the run has no key.
+  bedrockThrottled: boolean;
 }
 
 const bedrockQuotaErrors = new Set(['ThrottlingException', 'ServiceQuotaExceededException']);
 
-// A one-token call to Bedrock with the run's key; says why Bedrock refused it, or undefined. A 401 or 403 proves the key
-// is bad (missing, expired or revoked, or without model access). Throttling or a used-up quota (a 429, or one of these
-// error types in x-amzn-errortype) means the review couldn't get through either. A model still loading
-// (ModelNotReadyException), any other answer, or none, goes on with Bedrock.
-async function bedrockRefusal(key: string, fetchFn: typeof fetch): Promise<string | undefined> {
+// A one-token call to Bedrock with the run's key; says why Bedrock refused it, and whether it throttled the key, or
+// undefined. A 401 or 403 proves the key is bad (missing, expired or revoked, or without model access). Throttling or a
+// used-up quota (a 429, or one of these error types in x-amzn-errortype) means the review couldn't get through either,
+// though it can pass. A model still loading (ModelNotReadyException), any other answer, or none, goes on with Bedrock.
+async function bedrockRefusal(
+  key: string,
+  fetchFn: typeof fetch,
+): Promise<{ reason: string; throttled: boolean } | undefined> {
   try {
     const response = await fetchFn(
       `https://bedrock-runtime.${bedrockRegion}.amazonaws.com/model/${encodeURIComponent(modelIds.bedrock.haiku)}/invoke`,
@@ -33,10 +39,16 @@ async function bedrockRefusal(key: string, fetchFn: typeof fetch): Promise<strin
         }),
       },
     );
-    if (response.status === 401 || response.status === 403) return `Bedrock refused the key: HTTP ${response.status}`;
+    if (response.status === 401 || response.status === 403) {
+      return { reason: `Bedrock refused the key: HTTP ${response.status}`, throttled: false };
+    }
     const errorType = (response.headers.get('x-amzn-errortype') ?? '').split(':')[0] ?? '';
     if (bedrockQuotaErrors.has(errorType) || (response.status === 429 && errorType !== 'ModelNotReadyException')) {
-      return `Bedrock is throttling the key or over its quota: HTTP ${response.status}${errorType ? ` ${errorType}` : ''}`;
+      const type = errorType ? ` ${errorType}` : '';
+      return {
+        reason: `Bedrock is throttling the key or over its quota: HTTP ${response.status}${type}`,
+        throttled: true,
+      };
     }
   } catch {
     // A network failure here says nothing about the key.
@@ -81,17 +93,24 @@ async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch)
 
 // Bedrock first (ADR-1015): a run whose Bedrock key Bedrock accepts reviews there, without logging in to Anthropic or
 // calling the Claude API. Without a key, or when Bedrock refuses or throttles it, the Claude API pays when a one-token
-// call there succeeds; otherwise there is no provider, and the reason names both.
+// call there succeeds; otherwise there is no provider, and the reason names both. `bedrockThrottled` carries whether
+// Bedrock's refusal can pass, which decides whether the run may move to Bedrock partway (`bedrockFallbackFor`).
 export async function chooseProvider(credentials: Credentials, fetchFn: typeof fetch = fetch): Promise<ProviderChoice> {
   let bedrock = 'the run has no Bedrock key';
+  let bedrockThrottled = false;
   if (credentials.bedrockKey) {
     const refusal = await bedrockRefusal(credentials.bedrockKey, fetchFn);
     if (!refusal) {
-      return { provider: 'bedrock', reason: 'Bedrock, because the run has a Bedrock key that Bedrock accepts' };
+      return {
+        provider: 'bedrock',
+        reason: 'Bedrock, because the run has a Bedrock key that Bedrock accepts',
+        bedrockThrottled: false,
+      };
     }
-    bedrock = refusal;
+    bedrock = refusal.reason;
+    bedrockThrottled = refusal.throttled;
   }
   const anthropic = await anthropicRefusal(credentials, fetchFn);
-  if (!anthropic) return { provider: 'anthropic', reason: `the Claude API, because ${bedrock}` };
+  if (!anthropic) return { provider: 'anthropic', reason: `the Claude API, because ${bedrock}`, bedrockThrottled };
   throw new NoProviderError(`${bedrock}, and ${anthropic}`);
 }

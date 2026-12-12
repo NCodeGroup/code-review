@@ -965,21 +965,24 @@ const failingLogin = {
 const hosts = (requests: { url: string }[]) => requests.map((r) => new URL(r.url).host);
 const authorization = (request: { init: RequestInit | undefined } | undefined) =>
   (request?.init?.headers as Record<string, string> | undefined)?.['authorization'];
-// Bedrock's answers that refuse the key, throttle it or say its quota is used up, each with the reason it gives.
+// Bedrock's answers that refuse the key, throttle it or say its quota is used up, each with the reason it gives and
+// whether it throttled the key.
 const bedrockRefusals = [
-  [{ status: 401 }, 'Bedrock refused the key: HTTP 401'],
-  [{ status: 403 }, 'Bedrock refused the key: HTTP 403'],
+  [{ status: 401 }, 'Bedrock refused the key: HTTP 401', false],
+  [{ status: 403 }, 'Bedrock refused the key: HTTP 403', false],
   [
     {
       status: 429,
       headers: { 'x-amzn-errortype': 'ThrottlingException:http://internal.amazon.com/coral/com.amazon.bedrock/' },
     },
     'Bedrock is throttling the key or over its quota: HTTP 429 ThrottlingException',
+    true,
   ],
-  [{ status: 429 }, 'Bedrock is throttling the key or over its quota: HTTP 429'],
+  [{ status: 429 }, 'Bedrock is throttling the key or over its quota: HTTP 429', true],
   [
     { status: 400, headers: { 'x-amzn-errortype': 'ServiceQuotaExceededException' } },
     'Bedrock is throttling the key or over its quota: HTTP 400 ServiceQuotaExceededException',
+    true,
   ],
 ] as const;
 
@@ -1004,6 +1007,7 @@ test('chooseProvider picks Bedrock when Bedrock accepts the key, without asking 
     assert.deepEqual(await chooseProvider({ anthropic: counting, bedrockKey: 'bedrock-key' }, fetched.fn), {
       provider: 'bedrock',
       reason: 'Bedrock, because the run has a Bedrock key that Bedrock accepts',
+      bedrockThrottled: false,
     });
     assert.deepEqual(hosts(fetched.requests), [bedrockHost]);
     assert.equal(authorization(fetched.requests[0]), 'Bearer bedrock-key');
@@ -1011,12 +1015,13 @@ test('chooseProvider picks Bedrock when Bedrock accepts the key, without asking 
   }
 });
 
-test('chooseProvider picks the Claude API, naming the refusal, when Bedrock refuses or throttles the key and the Claude API answers', async () => {
-  for (const [bedrock, refusal] of bedrockRefusals) {
+test('chooseProvider picks the Claude API, naming the refusal and whether Bedrock throttled the key, when Bedrock refuses or throttles it and the Claude API answers', async () => {
+  for (const [bedrock, refusal, throttled] of bedrockRefusals) {
     const fetched = fakeFetch({ 'api.anthropic.com': { status: 200 }, [bedrockHost]: bedrock });
     assert.deepEqual(await chooseProvider({ anthropic, bedrockKey: 'bedrock-key' }, fetched.fn), {
       provider: 'anthropic',
       reason: `the Claude API, because ${refusal}`,
+      bedrockThrottled: throttled,
     });
     assert.deepEqual(hosts(fetched.requests), [bedrockHost, 'api.anthropic.com']);
     assert.equal(authorization(fetched.requests[1]), 'Bearer anthropic-token');
@@ -1055,6 +1060,7 @@ test('chooseProvider without a Bedrock key uses the Claude API when it answers, 
   assert.deepEqual(await chooseProvider({ anthropic }, fetched.fn), {
     provider: 'anthropic',
     reason: 'the Claude API, because the run has no Bedrock key',
+    bedrockThrottled: false,
   });
   assert.deepEqual(hosts(fetched.requests), ['api.anthropic.com']);
 });

@@ -8,8 +8,8 @@ Results go to review threads on the changed lines, a summary comment and a neutr
 annotations, and a trace artifact. The Bedrock key pays whenever Bedrock accepts it; without one, or when Bedrock
 refuses or throttles it, the plan's API credits pay through keyless login, and a review that starts on Bedrock stays
 there ([ADR-1015](docs/decisions/1015-bedrock-is-the-primary-provider-when-its-key-works.md)). A review that starts on
-the Claude API and whose credits run out partway reruns the refused call on Bedrock and makes the rest of its calls
-there; its check run and summary say so and split the cost by provider.
+the Claude API because Bedrock was throttling its key, and whose credits run out partway, reruns the refused call on
+Bedrock and makes the rest of its calls there; its check run and summary say so and split the cost by provider.
 
 Issues and discussion are welcome, and code is by invitation while the design settles, as [CONTRIBUTING.md](CONTRIBUTING.md) says.
 

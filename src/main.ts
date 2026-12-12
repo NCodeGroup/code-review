@@ -146,7 +146,7 @@ async function answer(
     const choice = await chooseProvider(credentials);
     writeLog(`Provider: ${choice.reason}`);
     const proxy = await startProxy(credentials);
-    const fallback = bedrockFallbackFor(choice.provider, Boolean(credentials.bedrockKey));
+    const fallback = bedrockFallbackFor(choice);
     try {
       const systemPrompt = readFileSync(path.join(root, 'prompts', 'explain.md'), 'utf8');
       const run = {
@@ -314,9 +314,9 @@ async function main(): Promise<void> {
 
   const proxy = await startProxy(credentials);
   mark('proxy');
-  // A run that starts on the Claude API with a Bedrock key moves to Bedrock if the credits run out partway; a run that
-  // starts on Bedrock stays there (ADR-1015).
-  const fallback = bedrockFallbackFor(choice.provider, Boolean(credentials.bedrockKey));
+  // A run that starts on the Claude API because Bedrock throttled its key moves to Bedrock if the credits run out
+  // partway; a run that starts on Bedrock stays there (ADR-1015).
+  const fallback = bedrockFallbackFor(choice);
   let results: Results;
   try {
     const agentRun: AgentRun = {

@@ -32,8 +32,11 @@ key, or when Bedrock refuses the key, throttles it or is over its quota. A run t
 - The `Provider:` log line and the trace's `providerReason` say why, such as `Bedrock, because the run has a Bedrock
   key that Bedrock accepts` or `the Claude API, because Bedrock refused the key: HTTP 403`.
 - A call that Bedrock refuses or throttles partway through a run that started on Bedrock fails as any failed call
-  does; the run never moves to the Claude API. A run that starts on the Claude API with a Bedrock key moves to
-  Bedrock when the credits run out partway.
+  does; the run never moves to the Claude API. A run that starts on the Claude API because Bedrock throttled its key
+  or was over its quota moves to Bedrock when the credits run out partway, since that refusal can pass: the choice
+  `chooseProvider` returns carries it as `bedrockThrottled`, and `bedrockFallbackFor` sets up the move only then. A run
+  whose key Bedrock refused (HTTP 401 or 403), or that has no key, stays on the Claude API: a rerun on a refused key
+  fails too.
 - The order is not a setting.
 
 ## Options considered
@@ -57,6 +60,8 @@ The fourth wins: it keeps what pays for a review a matter of the action's config
   needs no spend limit to keep them there.
 - A run whose Bedrock key Bedrock refuses or throttles when it starts pays through the Claude API when the login
   works, and its `Provider:` line names Bedrock's answer.
+- When the credits run out partway, a run that started on the Claude API because Bedrock throttled its key reruns the
+  refused call on Bedrock; one whose key Bedrock refused fails the call, as a run without a Bedrock key does.
 - A run with a working key makes one call to Bedrock before it reviews and none to Anthropic; a run that falls back
   makes one to each.
 - Bedrock throttling partway through a review fails the calls it refuses, as on a run without the Anthropic login; the
