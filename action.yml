@@ -6,7 +6,7 @@ inputs:
     description: The NCode Review app's private key (the NCODE_REVIEW_APP_PRIVATE_KEY organization secret).
     required: true
   bedrock-api-key:
-    description: The Bedrock API key used once the plan's API credits run out (the AWS_BEARER_TOKEN_BEDROCK organization secret).
+    description: The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (the AWS_BEARER_TOKEN_BEDROCK organization secret).
     required: false
     default: ''
   pr-path:

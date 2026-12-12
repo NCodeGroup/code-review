@@ -244,7 +244,7 @@ What a maintainer sees and does once the repository is set up; [Commands](../REA
   - the comment isn't top-level, doesn't have `/review` alone on its first line, or comes from someone without write access: see [4.1](#41-starting-a-review).
   - another bot's pull request, a fork's pull request without `review-forks: true`, a fork's draft or the `skip-review` label: see [4.1](#41-starting-a-review).
   - "Paused": comment `/review`.
-  - "Review budget used up", when the plan's API credits are used up or the Anthropic login failed and the Bedrock key is missing, refused or throttled: see [1.4](#14-set-up-anthropic) and [1.5](#15-store-the-organization-secrets).
+  - "Review budget used up", when the Bedrock key is missing, refused or throttled and the Anthropic login failed or the plan's API credits are used up: see [1.5](#15-store-the-organization-secrets) and [1.4](#14-set-up-anthropic).
   - a public repository without the `pull_request_target` event policy from 2026-12-02: see [2.4](#24-require-the-approval).
   - a `code-review.yml` that isn't on the default branch yet, since both triggers run it from there: merge it to the default branch.
 - **Fix:** the fix is the one listed with the cause.

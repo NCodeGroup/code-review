@@ -5,9 +5,11 @@ AI pull request review for NCodeGroup repositories: a GitHub composite action on
 
 A set of narrow reviewers on Claude Haiku, chosen by path rules plus Claude Opus, with Opus merging their findings.
 Results go to review threads on the changed lines, a summary comment and a neutral "Code review" check run with
-annotations, and a trace artifact. The plan's API credits pay first through keyless login; once they run out, the
-Bedrock key does. A review whose credits run out partway reruns the refused call on Bedrock and makes the rest of its
-calls there; its check run and summary say so and split the cost by provider.
+annotations, and a trace artifact. The Bedrock key pays whenever Bedrock accepts it; without one, or when Bedrock
+refuses or throttles it, the plan's API credits pay through keyless login, and a review that starts on Bedrock stays
+there ([ADR-1015](docs/decisions/1015-bedrock-is-the-primary-provider-when-its-key-works.md)). A review that starts on
+the Claude API and whose credits run out partway reruns the refused call on Bedrock and makes the rest of its calls
+there; its check run and summary say so and split the cost by provider.
 
 Issues and discussion are welcome, and code is by invitation while the design settles, as [CONTRIBUTING.md](CONTRIBUTING.md) says.
 
@@ -37,10 +39,9 @@ no npm package, and the review goes on without it if it fails. The publish step 
 review, so there's never a second. When there's no review to publish, a last step completes it with why, so it never
 stays in progress:
 
-- **Review budget used up**, neutral, when no provider is available: the plan's API credits are used up or the
-  Anthropic login failed, and the Bedrock key is missing, or Bedrock refused it, is throttling it or has used up its
-  quota. No review ran, nothing was charged, and the job doesn't fail, so automation waiting on the check can carry on
-  without it.
+- **Review budget used up**, neutral, when no provider is available: the Bedrock key is missing, or Bedrock refused it,
+  is throttling it or has used up its quota, and the Anthropic login failed or the plan's API credits are used up. No
+  review ran, nothing was charged, and the job doesn't fail, so automation waiting on the check can carry on without it.
 - **Review failed**, with the error, when the review failed, and a link to the run's log.
 - **Review cancelled** when the run was, usually because a newer run for the pull request started.
 
@@ -226,7 +227,7 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | Input | Required | Default | What it is |
 |---|---|---|---|
 | `app-private-key` | yes | none | The NCode Review app's private key (the `NCODE_REVIEW_APP_PRIVATE_KEY` organization secret). |
-| `bedrock-api-key` | no | `''` | The Bedrock API key used once the plan's API credits run out (`AWS_BEARER_TOKEN_BEDROCK`). |
+| `bedrock-api-key` | no | `''` | The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (`AWS_BEARER_TOKEN_BEDROCK`). |
 | `pr-path` | no | `pr` | Where the pull request's head is read, relative to the workspace. |
 | `base-path` | no | `base` | Where the default branch is checked out, relative to the workspace. |
 | `github-token` | no | `${{ github.token }}` | A read-only token the engine reads the pull request, its issues and its comments with. |
