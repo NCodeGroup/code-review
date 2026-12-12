@@ -1,7 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-// Picks the run's provider: Anthropic while the plan's API credits last, then Bedrock with the organization's key.
+// Picks the run's provider: Bedrock when the run has a key Bedrock accepts, else the Claude API through the Anthropic
+// login (ADR-1015).
 
 import { bedrockRegion, modelIds, type Provider } from './config.ts';
 import type { Credentials } from './credentials.ts';
@@ -51,38 +52,46 @@ export function creditsRanOut(message: string): boolean {
 
 export { creditsRanOutReason } from './credits.ts';
 
-// A one-token call to Anthropic tells whether the credits are there. A refusal for any reason falls back to Bedrock
-// when the run has its key and Bedrock accepts it.
-export async function chooseProvider(credentials: Credentials, fetchFn: typeof fetch = fetch): Promise<ProviderChoice> {
-  let reason = 'no Anthropic login configured';
-  if (credentials.anthropic) {
-    try {
-      const response = await fetchFn('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${await credentials.anthropic.token()}`,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: modelIds.anthropic.haiku,
-          max_tokens: 1,
-          messages: [{ role: 'user', content: 'ping' }],
-        }),
-      });
-      if (response.ok) return { provider: 'anthropic', reason: "the plan's API credits" };
-      const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      reason = creditsRanOut(body.error?.message ?? '')
-        ? 'the Anthropic organization has no API credits (not linked yet, or used up)'
-        : `Anthropic returned HTTP ${response.status}`;
-    } catch (error) {
-      reason = `Anthropic login failed: ${(error as Error).message}`;
-    }
+// A one-token call to Anthropic with the run's login; says why the Claude API can't pay for the review, or undefined.
+async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch): Promise<string | undefined> {
+  if (!credentials.anthropic) return 'no Anthropic login configured';
+  try {
+    const response = await fetchFn('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await credentials.anthropic.token()}`,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: modelIds.anthropic.haiku,
+        max_tokens: 1,
+        messages: [{ role: 'user', content: 'ping' }],
+      }),
+    });
+    if (response.ok) return undefined;
+    const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+    return creditsRanOut(body.error?.message ?? '')
+      ? 'the Anthropic organization has no API credits (not linked yet, or used up)'
+      : `Anthropic returned HTTP ${response.status}`;
+  } catch (error) {
+    return `Anthropic login failed: ${(error as Error).message}`;
   }
+}
+
+// Bedrock first (ADR-1015): a run whose Bedrock key Bedrock accepts reviews there, without logging in to Anthropic or
+// calling the Claude API. Without a key, or when Bedrock refuses or throttles it, the Claude API pays when a one-token
+// call there succeeds; otherwise there is no provider, and the reason names both.
+export async function chooseProvider(credentials: Credentials, fetchFn: typeof fetch = fetch): Promise<ProviderChoice> {
+  let bedrock = 'the run has no Bedrock key';
   if (credentials.bedrockKey) {
     const refusal = await bedrockRefusal(credentials.bedrockKey, fetchFn);
-    if (!refusal) return { provider: 'bedrock', reason: `Bedrock, because ${reason}` };
-    throw new NoProviderError(`${reason}, and ${refusal}`);
+    if (!refusal) {
+      return { provider: 'bedrock', reason: 'Bedrock, because the run has a Bedrock key that Bedrock accepts' };
+    }
+    bedrock = refusal;
   }
-  throw new NoProviderError(`${reason}, and the run has no Bedrock key`);
+  const anthropic = await anthropicRefusal(credentials, fetchFn);
+  if (!anthropic) return { provider: 'anthropic', reason: `the Claude API, because ${bedrock}` };
+  throw new NoProviderError(`${bedrock}, and ${anthropic}`);
 }
