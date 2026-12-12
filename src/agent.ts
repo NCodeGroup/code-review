@@ -16,20 +16,25 @@ import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { bedrockRegion, type effortLevels, modelIds, type ModelTier, type Provider } from './config.ts';
-import { creditsRanOut, creditsRanOutReason } from './provider.ts';
+import { creditsRanOut, creditsRanOutReason, type ProviderChoice } from './provider.ts';
 import { placeholderKey } from './proxy.ts';
 
-// Set on a run that starts on the Claude API and has a Bedrock key. Every call of the run shares the one object: the
-// first call that finds the API credits used up sets `switched` and `reason`, and every call after it goes straight to
-// Bedrock.
+// Set on a run that starts on the Claude API because Bedrock throttled its key or was over its quota when the run chose
+// its provider. Every call of the run shares the one object: the first call that finds the API credits used up sets
+// `switched` and `reason`, and every call after it goes straight to Bedrock. A run that starts on Bedrock has none and
+// stays there: a call that Bedrock refuses or throttles fails, and the Claude API is never tried (ADR-1015).
 export interface BedrockFallback {
   switched: boolean;
   reason?: string;
 }
 
-// The fallback for a run on `provider`: only a run that starts on the Claude API and has a Bedrock key can move.
-export function bedrockFallbackFor(provider: Provider, hasBedrockKey: boolean): BedrockFallback | undefined {
-  return provider === 'anthropic' && hasBedrockKey ? { switched: false } : undefined;
+// The fallback for the run's provider choice: only a run that starts on the Claude API because Bedrock throttled its
+// key or was over its quota can move. A key Bedrock refused (HTTP 401 or 403) would fail the rerun, and a run without
+// a key has nowhere to go (ADR-1015).
+export function bedrockFallbackFor(
+  choice: Pick<ProviderChoice, 'provider' | 'bedrockThrottled'>,
+): BedrockFallback | undefined {
+  return choice.provider === 'anthropic' && choice.bedrockThrottled ? { switched: false } : undefined;
 }
 
 export type QueryFunction = (params: {
@@ -222,7 +227,8 @@ function promptInput(prompt: string | string[]): string | AsyncIterable<SDKUserM
 }
 
 // Runs the request on the run's provider. When the Claude API refuses it because the credits ran out and the run has a
-// Bedrock key, it switches the whole run to Bedrock and reruns the request there, on the same tier.
+// fallback, it switches the whole run to Bedrock and reruns the request there, on the same tier. A run on Bedrock
+// never moves to the Claude API.
 export async function runAgent<T>(run: AgentRun, request: AgentRequest): Promise<AgentResult<T>> {
   const provider = run.fallback?.switched ? 'bedrock' : run.provider;
   const first = await callOnce<T>({ ...run, provider }, request);

@@ -10,7 +10,7 @@
     The review uses two organization secrets, each visible only to the repositories that opted in:
 
       - NCODE_REVIEW_APP_PRIVATE_KEY, the NCode Review GitHub App's private key, read from -AppPrivateKeyPath.
-      - AWS_BEARER_TOKEN_BEDROCK, the Bedrock API key that pays for usage past the plan's API credits, read from the
+      - AWS_BEARER_TOKEN_BEDROCK, the Bedrock API key that pays for the review whenever Bedrock accepts it, read from the
         environment variable of the same name, or prompted for without echoing it.
 
     For each repository in -Repo, it:

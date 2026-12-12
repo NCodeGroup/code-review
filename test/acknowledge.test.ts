@@ -956,60 +956,37 @@ const noCredits = {
   body: { error: { message: 'Your credit balance is too low to access the Anthropic API.' } },
 };
 
-test('chooseProvider gives no provider, with the reason, when the credits are used up and there is no Bedrock key', async () => {
-  const error = await chooseProvider({ anthropic }, fakeFetch({ 'api.anthropic.com': noCredits }).fn).catch(
-    (e: unknown) => e,
-  );
-  assert.ok(error instanceof NoProviderError);
-  assert.match(error.reason, /no API credits .*, and the run has no Bedrock key$/);
-});
-
-test('chooseProvider gives no provider when the credits are used up and Bedrock refuses the key', async () => {
-  const fetched = fakeFetch({
-    'api.anthropic.com': noCredits,
-    'bedrock-runtime.us-west-2.amazonaws.com': { status: 403 },
-  });
-  const error = await chooseProvider({ anthropic, bedrockKey: 'bedrock-key' }, fetched.fn).catch((e: unknown) => e);
-  assert.ok(error instanceof NoProviderError);
-  assert.match(error.reason, /no API credits .*, and Bedrock refused the key: HTTP 403$/);
-  assert.equal((fetched.requests[1]?.init?.headers as Record<string, string>)?.['authorization'], 'Bearer bedrock-key');
-});
-
-test('chooseProvider gives no provider when the Anthropic login fails and there is no Bedrock key', async () => {
-  const failing = {
-    token: async () => {
-      throw new Error('Anthropic refused the federated login: HTTP 401.');
+const bedrockHost = 'bedrock-runtime.us-west-2.amazonaws.com';
+const failingLogin = {
+  token: async () => {
+    throw new Error('Anthropic refused the federated login: HTTP 401.');
+  },
+} as unknown as AnthropicTokenSource;
+const hosts = (requests: { url: string }[]) => requests.map((r) => new URL(r.url).host);
+const authorization = (request: { init: RequestInit | undefined } | undefined) =>
+  (request?.init?.headers as Record<string, string> | undefined)?.['authorization'];
+// Bedrock's answers that refuse the key, throttle it or say its quota is used up, each with the reason it gives and
+// whether it throttled the key.
+const bedrockRefusals = [
+  [{ status: 401 }, 'Bedrock refused the key: HTTP 401', false],
+  [{ status: 403 }, 'Bedrock refused the key: HTTP 403', false],
+  [
+    {
+      status: 429,
+      headers: { 'x-amzn-errortype': 'ThrottlingException:http://internal.amazon.com/coral/com.amazon.bedrock/' },
     },
-  } as unknown as AnthropicTokenSource;
-  const error = await chooseProvider({ anthropic: failing }, fakeFetch({}).fn).catch((e: unknown) => e);
-  assert.ok(error instanceof NoProviderError);
-  assert.match(error.reason, /^Anthropic login failed: .*HTTP 401.*, and the run has no Bedrock key$/);
-});
+    'Bedrock is throttling the key or over its quota: HTTP 429 ThrottlingException',
+    true,
+  ],
+  [{ status: 429 }, 'Bedrock is throttling the key or over its quota: HTTP 429', true],
+  [
+    { status: 400, headers: { 'x-amzn-errortype': 'ServiceQuotaExceededException' } },
+    'Bedrock is throttling the key or over its quota: HTTP 400 ServiceQuotaExceededException',
+    true,
+  ],
+] as const;
 
-test('chooseProvider gives no provider when Bedrock throttles the key or its quota is used up', async () => {
-  const answers = [
-    [
-      {
-        status: 429,
-        headers: { 'x-amzn-errortype': 'ThrottlingException:http://internal.amazon.com/coral/com.amazon.bedrock/' },
-      },
-      /, and Bedrock is throttling the key or over its quota: HTTP 429 ThrottlingException$/,
-    ],
-    [{ status: 429 }, /, and Bedrock is throttling the key or over its quota: HTTP 429$/],
-    [
-      { status: 400, headers: { 'x-amzn-errortype': 'ServiceQuotaExceededException' } },
-      /, and Bedrock is throttling the key or over its quota: HTTP 400 ServiceQuotaExceededException$/,
-    ],
-  ] as const;
-  for (const [bedrock, reason] of answers) {
-    const fetched = fakeFetch({ 'api.anthropic.com': noCredits, 'bedrock-runtime.us-west-2.amazonaws.com': bedrock });
-    const error = await chooseProvider({ anthropic, bedrockKey: 'k' }, fetched.fn).catch((e: unknown) => e);
-    assert.ok(error instanceof NoProviderError);
-    assert.match(error.reason, reason);
-  }
-});
-
-test('chooseProvider goes on with Bedrock unless Bedrock refuses the key outright', async () => {
+test('chooseProvider picks Bedrock when Bedrock accepts the key, without asking for an Anthropic token or calling the Claude API', async () => {
   const answers = [
     { status: 200 },
     { status: 400 },
@@ -1019,15 +996,95 @@ test('chooseProvider goes on with Bedrock unless Bedrock refuses the key outrigh
     'throw',
   ] as const;
   for (const bedrock of answers) {
-    const fetched = fakeFetch({ 'api.anthropic.com': noCredits, 'bedrock-runtime.us-west-2.amazonaws.com': bedrock });
-    assert.equal((await chooseProvider({ anthropic, bedrockKey: 'k' }, fetched.fn)).provider, 'bedrock');
+    let tokens = 0;
+    const counting = {
+      token: async () => {
+        tokens += 1;
+        return 'anthropic-token';
+      },
+    } as unknown as AnthropicTokenSource;
+    const fetched = fakeFetch({ 'api.anthropic.com': { status: 200 }, [bedrockHost]: bedrock });
+    assert.deepEqual(await chooseProvider({ anthropic: counting, bedrockKey: 'bedrock-key' }, fetched.fn), {
+      provider: 'bedrock',
+      reason: 'Bedrock, because the run has a Bedrock key that Bedrock accepts',
+      bedrockThrottled: false,
+    });
+    assert.deepEqual(hosts(fetched.requests), [bedrockHost]);
+    assert.equal(authorization(fetched.requests[0]), 'Bearer bedrock-key');
+    assert.equal(tokens, 0);
   }
 });
 
-test('chooseProvider uses Anthropic while the credits last, without calling Bedrock', async () => {
+test('chooseProvider picks the Claude API, naming the refusal and whether Bedrock throttled the key, when Bedrock refuses or throttles it and the Claude API answers', async () => {
+  for (const [bedrock, refusal, throttled] of bedrockRefusals) {
+    const fetched = fakeFetch({ 'api.anthropic.com': { status: 200 }, [bedrockHost]: bedrock });
+    assert.deepEqual(await chooseProvider({ anthropic, bedrockKey: 'bedrock-key' }, fetched.fn), {
+      provider: 'anthropic',
+      reason: `the Claude API, because ${refusal}`,
+      bedrockThrottled: throttled,
+    });
+    assert.deepEqual(hosts(fetched.requests), [bedrockHost, 'api.anthropic.com']);
+    assert.equal(authorization(fetched.requests[1]), 'Bearer anthropic-token');
+  }
+});
+
+test('chooseProvider gives no provider, naming both reasons, when Bedrock refuses or throttles the key and the credits are used up', async () => {
+  for (const [bedrock, refusal] of bedrockRefusals) {
+    const fetched = fakeFetch({ 'api.anthropic.com': noCredits, [bedrockHost]: bedrock });
+    const error = await chooseProvider({ anthropic, bedrockKey: 'bedrock-key' }, fetched.fn).catch((e: unknown) => e);
+    assert.ok(error instanceof NoProviderError);
+    assert.equal(
+      error.reason,
+      `${refusal}, and the Anthropic organization has no API credits (not linked yet, or used up)`,
+    );
+  }
+});
+
+test('chooseProvider gives no provider when Bedrock refuses the key and the Anthropic login fails or the Claude API refuses', async () => {
+  const bedrock = { [bedrockHost]: { status: 403 } };
+  const failed = await chooseProvider({ anthropic: failingLogin, bedrockKey: 'k' }, fakeFetch(bedrock).fn).catch(
+    (e: unknown) => e,
+  );
+  assert.ok(failed instanceof NoProviderError);
+  assert.match(failed.reason, /^Bedrock refused the key: HTTP 403, and Anthropic login failed: .*HTTP 401/);
+  const refused = await chooseProvider(
+    { anthropic, bedrockKey: 'k' },
+    fakeFetch({ ...bedrock, 'api.anthropic.com': { status: 500 } }).fn,
+  ).catch((e: unknown) => e);
+  assert.ok(refused instanceof NoProviderError);
+  assert.equal(refused.reason, 'Bedrock refused the key: HTTP 403, and Anthropic returned HTTP 500');
+});
+
+test('chooseProvider without a Bedrock key uses the Claude API when it answers, without calling Bedrock', async () => {
   const fetched = fakeFetch({ 'api.anthropic.com': { status: 200 } });
-  assert.equal((await chooseProvider({ anthropic, bedrockKey: 'k' }, fetched.fn)).provider, 'anthropic');
-  assert.equal(fetched.requests.length, 1);
+  assert.deepEqual(await chooseProvider({ anthropic }, fetched.fn), {
+    provider: 'anthropic',
+    reason: 'the Claude API, because the run has no Bedrock key',
+    bedrockThrottled: false,
+  });
+  assert.deepEqual(hosts(fetched.requests), ['api.anthropic.com']);
+});
+
+test('chooseProvider without a Bedrock key gives no provider, with the reason, when the credits are used up or the login fails', async () => {
+  const noCredit = await chooseProvider({ anthropic }, fakeFetch({ 'api.anthropic.com': noCredits }).fn).catch(
+    (e: unknown) => e,
+  );
+  assert.ok(noCredit instanceof NoProviderError);
+  assert.equal(
+    noCredit.reason,
+    'the run has no Bedrock key, and the Anthropic organization has no API credits (not linked yet, or used up)',
+  );
+  const failed = await chooseProvider({ anthropic: failingLogin }, fakeFetch({}).fn).catch((e: unknown) => e);
+  assert.ok(failed instanceof NoProviderError);
+  assert.match(failed.reason, /^the run has no Bedrock key, and Anthropic login failed: .*HTTP 401/);
+});
+
+test('chooseProvider gives no provider, calling nothing, without a Bedrock key or an Anthropic login', async () => {
+  const fetched = fakeFetch({});
+  const error = await chooseProvider({}, fetched.fn).catch((e: unknown) => e);
+  assert.ok(error instanceof NoProviderError);
+  assert.equal(error.reason, 'the run has no Bedrock key, and no Anthropic login configured');
+  assert.equal(fetched.requests.length, 0);
 });
 
 // The steps of action.yml, read just far enough to see each step's name, id, uses, with and env.

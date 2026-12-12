@@ -527,11 +527,10 @@ test("creditsRanOut recognizes the API refusal and Claude Code's report of it", 
   assert.ok(!creditsRanOut('Overloaded'));
 });
 
-test('only a run that starts on the Claude API with a Bedrock key gets a fallback', () => {
-  assert.deepEqual(bedrockFallbackFor('anthropic', true), { switched: false });
-  assert.equal(bedrockFallbackFor('anthropic', false), undefined);
-  assert.equal(bedrockFallbackFor('bedrock', true), undefined);
-  assert.equal(bedrockFallbackFor('bedrock', false), undefined);
+test('only a run that starts on the Claude API because Bedrock throttled its key gets a fallback', () => {
+  assert.deepEqual(bedrockFallbackFor({ provider: 'anthropic', bedrockThrottled: true }), { switched: false });
+  assert.equal(bedrockFallbackFor({ provider: 'anthropic', bedrockThrottled: false }), undefined);
+  assert.equal(bedrockFallbackFor({ provider: 'bedrock', bedrockThrottled: false }), undefined);
 });
 
 function call(
@@ -574,7 +573,7 @@ function resultsWith(fields: Partial<Results>): Results {
     pullRequest: 7,
     headSha: 'abcdef1234',
     provider: 'anthropic',
-    providerReason: "the plan's API credits",
+    providerReason: 'the Claude API, because the run has no Bedrock key',
     summary: 'No findings.',
     verdict: 'approve',
     findings: [],
