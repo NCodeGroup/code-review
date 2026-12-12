@@ -19,9 +19,10 @@ import { bedrockRegion, type effortLevels, modelIds, type ModelTier, type Provid
 import { creditsRanOut, creditsRanOutReason } from './provider.ts';
 import { placeholderKey } from './proxy.ts';
 
-// Set on a run that starts on the Claude API and has a Bedrock key. Every call of the run shares the one object: the
-// first call that finds the API credits used up sets `switched` and `reason`, and every call after it goes straight to
-// Bedrock.
+// Set on a run that starts on the Claude API and has a Bedrock key, which Bedrock refused or throttled when the run
+// chose its provider. Every call of the run shares the one object: the first call that finds the API credits used up
+// sets `switched` and `reason`, and every call after it goes straight to Bedrock. A run that starts on Bedrock has none
+// and stays there: a call that Bedrock refuses or throttles fails, and the Claude API is never tried (ADR-1015).
 export interface BedrockFallback {
   switched: boolean;
   reason?: string;
@@ -222,7 +223,8 @@ function promptInput(prompt: string | string[]): string | AsyncIterable<SDKUserM
 }
 
 // Runs the request on the run's provider. When the Claude API refuses it because the credits ran out and the run has a
-// Bedrock key, it switches the whole run to Bedrock and reruns the request there, on the same tier.
+// Bedrock key, it switches the whole run to Bedrock and reruns the request there, on the same tier. A run on Bedrock
+// never moves to the Claude API.
 export async function runAgent<T>(run: AgentRun, request: AgentRequest): Promise<AgentResult<T>> {
   const provider = run.fallback?.switched ? 'bedrock' : run.provider;
   const first = await callOnce<T>({ ...run, provider }, request);

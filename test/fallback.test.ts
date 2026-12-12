@@ -574,7 +574,7 @@ function resultsWith(fields: Partial<Results>): Results {
     pullRequest: 7,
     headSha: 'abcdef1234',
     provider: 'anthropic',
-    providerReason: "the plan's API credits",
+    providerReason: 'the Claude API, because the run has no Bedrock key',
     summary: 'No findings.',
     verdict: 'approve',
     findings: [],

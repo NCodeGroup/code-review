@@ -314,7 +314,8 @@ async function main(): Promise<void> {
 
   const proxy = await startProxy(credentials);
   mark('proxy');
-  // A run that starts on the Claude API with a Bedrock key moves to Bedrock if the credits run out partway.
+  // A run that starts on the Claude API with a Bedrock key moves to Bedrock if the credits run out partway; a run that
+  // starts on Bedrock stays there (ADR-1015).
   const fallback = bedrockFallbackFor(choice.provider, Boolean(credentials.bedrockKey));
   let results: Results;
   try {
