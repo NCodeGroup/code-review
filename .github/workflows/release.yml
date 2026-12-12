@@ -58,7 +58,7 @@ jobs:
           fi
           echo "Releasing $tag${latest:+ after v$latest}."
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 
@@ -122,7 +122,7 @@ jobs:
 
       # A public repository's tag is signed through Sigstore's keyless signing; a private one's stays unsigned, since
       # Sigstore's public transparency log would publish its name (the template's ADR-0028).
-      - uses: chainguard-dev/actions/setup-gitsign@c66754a60e304cf975e46082140547262fbe76f4 # v1.8.4
+      - uses: chainguard-dev/actions/setup-gitsign@66cc166db82dbe7322a81f751e1208ec9ce7d96b # v1.8.5
         if: steps.visibility.outputs.public == 'true'
 
       # gh is git's credential helper for the push only, so no token sits in the checkout's git config. If the push
