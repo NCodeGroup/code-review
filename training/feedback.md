@@ -17,8 +17,11 @@ NCodeGroup/code-review; edit the rest by hand.
   type fixed at start-up whose validator has no dependencies is read once, at construction.
 - A repository's process choices don't generalize: whether its pull requests open as drafts or auto-merge, where its
   changelog puts an entry, and how it changes a decision record. State such a rule as "follow the repository's own rule
-  for …", never as one repository's choice. A changelog entry goes under `## [Unreleased]` unless the change also sets
-  its own release version, such as a plan's `Release:` line, which writes that version's dated section.
+  for …", never as one repository's choice. Where the repository has `changelog.d/README.md`, a change writes its
+  entries to an entry file of its own in `changelog.d/`, with no `##` heading, version or compare links, and its
+  release takes its version from the pull request's `Release:` line; elsewhere a changelog entry goes under
+  `## [Unreleased]` unless the change also sets its own release version, such as a plan's `Release:` line, which writes
+  that version's dated section.
 - A rule that asks for a breaking-change label, a compatibility shim, an alias for a renamed setting, a reader for an
   older format, a migration, or an upgrade or rollout note applies only where the repository tracks changes. Say so in
   the rule: in a repository whose conventions say it is pre-release and tracks no changes, renames and format changes
