@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-18
+
+### Changed
+
+- The repository follows project-template v0.212.0: the plan format lets a check that runs a container image take longer than two minutes and read a child's captured output only from the start of a line; `/run-issues` and `/run-feedback` recommend, and under `merge: auto` land, a pull request whose plan names in its Goal each failed run it fixes, without re-running those runs ([project-template ADR-0912](docs/decisions/project-template/0912-a-pull-request-whose-plan-fixes-the-failed-runs-lands-while-the-line-is-stopped.md)); `/plan-fable` and `/replan-fable` work from a session on any model by handing the planning to a Fable subagent ([project-template ADR-0909](docs/decisions/project-template/0909-a-session-on-any-model-starts-plan-fable-which-hands-the-planning-to-a-subagent-on-fable.md)); `/run-issues` and `/address-feedback` check a finding's claim about a command only with a command the repository itself carries; `/ship-plan` files a plan's follow-ups once the plan has landed and copies the protected-path list from `.template/Get-PlanState.ps1 -ProtectedPathsList`; `.template/Get-PlanState.ps1` names no pull request that an earlier plan closed on a branch of the same name; `.template/Test-Coverage.ps1` leaves out files outside the repository's root; and the template's `.mjs` scripts carry its copyright and licence lines ([project-template ADR-0910](docs/decisions/project-template/0910-the-templates-javascript-modules-carry-the-templates-copyright-and-license.md)).
+- `AGENTS.md` and `README.md` name `pnpm-workspace.yaml` and `package.json`'s `packageManager` field among the changes CI's release check counts as what the action's consumers run ([#283](https://github.com/NCodeGroup/code-review/issues/283), [ADR-1012](docs/decisions/1012-a-pull-request-that-changes-what-consumers-run-must-add-its-release.md)).
+- `README.md`'s Timings section gives the time the engine's pnpm install takes in a review: a median of 3.5 s and a p90 of 4.4 s over 25 reviews of this repository in December 2026 ([#282](https://github.com/NCodeGroup/code-review/issues/282)).
+
+### Fixed
+
+- The reviewers follow a repository's `changelog.d/` layout: where `changelog.d/README.md` exists, a change's entries go in an entry file of its own, with no version or `##` heading, and its release takes the version of the pull request's `Release:` line, so a review neither reports a correct entry file nor asks for a dated changelog section ([#273](https://github.com/NCodeGroup/code-review/issues/273)).
+
 ## [1.9.0] - 2026-12-12
 
 ### Changed
@@ -370,7 +382,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The first release: a GitHub composite action that reviews a pull request with reviewers on the Claude Agent SDK and posts the findings as the "Code review" check run, a summary comment and inline threads.
 
-[unreleased]: https://github.com/NCodeGroup/code-review/compare/v1.9.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/code-review/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/NCodeGroup/code-review/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/NCodeGroup/code-review/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/NCodeGroup/code-review/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/NCodeGroup/code-review/compare/v1.6.0...v1.7.0
