@@ -25,7 +25,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}
 
 jobs:
-  test:
+  # The job's name is the required check the merge gate looks for (the template's ADR-0064): don't rename it.
+  build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
