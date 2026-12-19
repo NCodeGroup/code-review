@@ -15,11 +15,12 @@ consumers' rulesets also require every thread resolved.
 
 - A revert restores code that was on the base branch before the commit it reverts, and that passed review when it
   landed. Reviewed as new code, each finding on it opens a thread, and a should-fix withholds the approval.
-- [NCodeGroup/identity#1142](https://github.com/NCodeGroup/identity/pull/1142) reverts NCodeGroup/identity#1141,
-  whose merge broke packing on `main`. The bot posted 1 should-fix and 4 nits, all on restored code. Replies to each
-  thread and a re-review got the approval: an extra round of replies, a `/review` and the wait for it, at the moment a
-  revert is most urgent, and five threads that are noise for the revert. The should-fix still named a real defect, a
-  swapped assertion that the reverted change had fixed and the revert brings back.
+- [NCodeGroup/identity#1142](https://github.com/NCodeGroup/identity/pull/1142) reverts
+  [NCodeGroup/identity#1141](https://github.com/NCodeGroup/identity/pull/1141), whose merge broke packing on `main`. The
+  bot posted 1 should-fix and 4 nits, all on restored code. Replies to each thread and a re-review got the approval: an
+  extra round of replies, a `/review` and the wait for it, at the moment a revert is most urgent, and five threads that
+  are noise for the revert. The should-fix still named a real defect, a swapped assertion that the reverted change had
+  fixed and the revert brings back.
 - A revert isn't safe by itself. Since the reverted commit ran, a migration may have run, data may be stored in the
   shape it wrote, a version may be released, and other systems may rely on configuration it added.
 - A pull request's title, description and commit messages are its text: data, which anyone can write to claim a revert.
@@ -56,8 +57,8 @@ A revert that git verifies is reviewed for what undoing it risks and for what it
 - Trust the title, the description or the commit message. Rejected: they are the pull request's text.
 - Approve a verified revert without a review. Rejected: undoing a commit can break what the revert can't put back, and
   the residue is new code.
-- Drop the findings on restored code. Rejected: restored code can carry a real defect, as identity#1142's
-  should-fix shows.
+- Drop the findings on restored code. Rejected: restored code can carry a real defect, as the should-fix on
+  [NCodeGroup/identity#1142](https://github.com/NCodeGroup/identity/pull/1142) shows.
 - Verify a partial revert, or a revert of several commits. Rejected: each needs a rule for which restored lines count,
   so each gets a normal review; a later decision can widen this.
 - A break-glass bypass on the consumers' rulesets. Not this repository's decision: it belongs to the project template
