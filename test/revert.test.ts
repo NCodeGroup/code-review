@@ -314,8 +314,10 @@ test("checkRevert leaves a revert unverified when the named commit isn't on the 
   const side = commit(repo, { 'b.ts': lines(21, 'b') }, 'side');
   git(repo, 'checkout', '-q', 'topic');
   git(repo, 'commit', '-q', '--allow-empty', '-m', `Revert "side"\n\nThis reverts commit ${side}.`);
-  const head = git(repo, 'rev-parse', 'HEAD');
-  assert.match((checkRevert(repo, mergeBase, head) as { reason: string }).reason, /two|2 reverted commits/);
+  assert.deepEqual(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    reason: 'its commits name 2 reverted commits, and only the revert of one commit is verified',
+  });
   git(repo, 'reset', '-q', '--hard', 'HEAD~1');
   git(repo, 'commit', '-q', '--amend', '-m', `Revert "side"\n\nThis reverts commit ${side}.`);
   assert.deepEqual(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), {
