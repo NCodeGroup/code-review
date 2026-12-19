@@ -608,7 +608,7 @@ test('the summary comment and the check run say what git said of a revert, and l
   const summary = summaryComment(withResidue, 'https://check', 'https://help');
   assert.match(
     summary,
-    /\*\*Revert of aaaaaaa, verified from git\*\* — 1 file differs from the base with aaaaaaa reverted, and those changes are reviewed as usual\./,
+    /\*\*Revert of aaaaaaa, verified from git\*\* — 1 file differs from the base with aaaaaaa reverted, and those changes are reviewed as usual\. A finding on the code the revert brings back is a note, not a thread; a rollback hazard or a finding elsewhere, such as on those changes, can block it\./,
   );
   assert.match(summary, /<details open><summary>This revert brings back \(1\)<\/summary>/);
   assert.match(summary, /- 🟠 \*\*B1\*\* `a\.ts:5`: a\.ts:5/);
@@ -627,7 +627,7 @@ test('the summary comment and the check run say what git said of a revert, and l
   });
   assert.match(
     summaryComment(pure, 'https://check', 'https://help'),
-    /the head is the base with aaaaaaa reverted\. A finding on the code it brings back is a note, not a thread; only a rollback hazard can block it\./,
+    /the head is the base with aaaaaaa reverted\. A finding on the code it brings back is a note, not a thread; a rollback hazard or a finding elsewhere can block it\./,
   );
   assert.match(checkSummary(pure), /2 findings sit on code this revert brings back: they're listed as notes/);
   const unverified = resultsWith({ revert: { verified: false, commit, reason: 'r <x>' } });

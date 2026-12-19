@@ -471,8 +471,8 @@ export function revertLine(revert: RevertNote): string {
   const short = revert.commit.slice(0, 7);
   const files = revert.residueFiles.length;
   if (!files)
-    return `**Revert of ${short}, verified from git** — the head is the base with ${short} reverted. A finding on the code it brings back is a note, not a thread; only a rollback hazard can block it.`;
-  return `**Revert of ${short}, verified from git** — ${files === 1 ? '1 file differs' : `${files} files differ`} from the base with ${short} reverted, and those changes are reviewed as usual. A finding on the code the revert brings back is a note, not a thread; only a rollback hazard or a finding on those changes can block it.`;
+    return `**Revert of ${short}, verified from git** — the head is the base with ${short} reverted. A finding on the code it brings back is a note, not a thread; a rollback hazard or a finding elsewhere can block it.`;
+  return `**Revert of ${short}, verified from git** — ${files === 1 ? '1 file differs' : `${files} files differ`} from the base with ${short} reverted, and those changes are reviewed as usual. A finding on the code the revert brings back is a note, not a thread; a rollback hazard or a finding elsewhere, such as on those changes, can block it.`;
 }
 
 // Findings on the code a verified revert brings back, once, in the summary: notes, which aren't threads and don't count
