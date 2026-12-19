@@ -326,6 +326,33 @@ test('checkRevert leaves a revert of the first commit, or one that changes nothi
   );
 });
 
+test("checkRevert leaves a revert unverified when the pull request's commit messages can't be read", () => {
+  const { repo } = revertRepo();
+  // A merge base no repository has makes git log fail.
+  assert.deepEqual(checkRevert(repo, 'f'.repeat(40), git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    reason: "the pull request's commit messages can't be read",
+  });
+});
+
+test("checkRevert leaves a revert unverified when a path it changes can't be read, such as one git quotes", () => {
+  const repo = temp('revert-quoted-');
+  git(repo, 'init', '-q', '-b', 'main');
+  const base = commit(repo, { 'a.ts': lines(3, 'a') }, 'main');
+  // Git quotes a path with a double quote even with core.quotePath off, as the engine runs git. Windows can't hold such
+  // a file, so the commit that adds it is built from git's objects, with core.protectNTFS off so the index takes it.
+  const blob = git(repo, 'rev-parse', 'HEAD:a.ts');
+  git(repo, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},q"z.ts`);
+  const quoted = git(repo, 'commit-tree', '-p', base, '-m', 'quoted', git(repo, 'write-tree'));
+  const message = `Revert "quoted"\n\nThis reverts commit ${quoted}.`;
+  const head = git(repo, 'commit-tree', '-p', quoted, '-m', message, `${base}^{tree}`);
+  assert.deepEqual(checkRevert(repo, quoted, head), {
+    verified: false,
+    commit: quoted,
+    reason: `a path that reverting ${quoted.slice(0, 7)} changes can't be read`,
+  });
+});
+
 const finding = (
   file: string,
   line: number,
