@@ -151,6 +151,9 @@ export interface Review {
   // Findings an open issue already tracks: not verified, posted as threads or counted in the verdict. A re-review has
   // none.
   tracked?: ReviewedFinding[];
+  // Findings on the code a verified revert brings back, numbered B1, B2 and so on: notes, never threads, and left out of
+  // the verdict and the approval (ADR-1016). Absent or empty when there are none.
+  restored?: ReviewedFinding[];
   // Findings verification refuted and dropped, with its reasons, and every verification call.
   refuted: RefutedFinding[];
   // How many findings verification lowered a severity because it couldn't settle them.

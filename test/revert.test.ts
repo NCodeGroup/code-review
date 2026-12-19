@@ -7,9 +7,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { approvalFor } from '../src/approval.ts';
 import type { PullRequest } from '../src/gather.ts';
 import { checkSummary, checkText, summaryComment, type Results } from '../src/results.ts';
-import type { ReviewedFinding } from '../src/review.ts';
+import { buildResults } from '../src/review-results.ts';
+import type { Review, ReviewedFinding } from '../src/review.ts';
 import {
   checkRevert,
   diffSections,
@@ -456,4 +458,48 @@ test('the summary comment and the check run say what git said of a revert, and l
   assert.doesNotMatch(fallback, /This revert brings back/);
   assert.match(checkSummary(unverified), /\*\*Not reviewed as a revert\*\*/);
   assert.doesNotMatch(summaryComment(resultsWith({}), 'https://check', 'https://help'), /Revert of|as a revert/);
+});
+
+test('buildResults keeps the revert check and the notes, and a revert whose only findings are notes is approved', () => {
+  const outcome = {
+    reviewers: [],
+    shadow: [],
+    shadowSkipped: [],
+    shadowPrompts: [],
+    summary: 'S.',
+    verdict: 'approve',
+    findings: [],
+    upstream: [],
+    upstreamOmitted: 0,
+    dropped: [],
+    refuted: [],
+    verification: [],
+    calls: [],
+    skipped: [],
+    warnings: [],
+    depth: 'standard',
+    sensitiveFiles: [],
+    restored: [{ ...finding('a.ts', 5), id: 'B1' }],
+  } as Review;
+  const context = {
+    repository: 'o/r',
+    pullRequest: 7,
+    headSha: 'h'.repeat(40),
+    provider: 'bedrock' as const,
+    providerReason: 'r',
+    durationMs: 1,
+    notShown: [],
+    diff: '',
+  };
+  const revert = { verified: true as const, commit: 'a'.repeat(40), residueFiles: [] };
+  const results = buildResults(outcome, { ...context, revert });
+  assert.deepEqual(
+    results.restored?.map((f) => f.id),
+    ['B1'],
+  );
+  assert.deepEqual(results.revert, revert);
+  assert.equal(approvalFor(results, { threads: [], dismissed: new Set() }).approve, true);
+  const plain = buildResults({ ...outcome, restored: [] }, context);
+  assert.equal(plain.restored, undefined);
+  assert.equal(plain.revert, undefined);
 });
