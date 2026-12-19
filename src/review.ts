@@ -263,6 +263,9 @@ export interface Charters {
   ruleCheckPrompt: string;
   reReviewPrompt: string;
   verificationPrompt: string;
+  // prompts/rollback.md, the rollback check's charter, which runs only on a verified revert. loadCharters always sets
+  // it; a test's charters may leave it out, and then no rollback check runs.
+  rollbackPrompt?: string;
   reviewers: Map<string, Charter>;
   // prompts/<name>.shadow.md, for each prompt that has one: run alongside the live prompt on a sample of reviews.
   shadowPrompts: Partial<Record<PromptName, string>>;
@@ -356,6 +359,7 @@ export function loadCharters(root: string): Charters {
     ruleCheckPrompt: prompt('rule-check'),
     reReviewPrompt: prompt('re-review'),
     verificationPrompt: prompt('verification'),
+    rollbackPrompt: prompt('rollback'),
     reviewers,
     shadowPrompts,
   };

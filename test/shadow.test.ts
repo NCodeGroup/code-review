@@ -186,10 +186,11 @@ test('loadCharters reads shadow charters and prompts/<name>.shadow.md', () => {
   mkdirSync(path.join(root, 'prompts'));
   writeFileSync(path.join(root, 'reviewers', 'performance.md'), '---\nshadow: true\n---\n# performance\n');
   writeFileSync(path.join(root, 'reviewers', 'tests.md'), '# tests\n');
-  for (const name of ['specialist', 'selection', 'synthesis', 'rule-check', 're-review', 'verification'])
+  for (const name of ['specialist', 'selection', 'synthesis', 'rule-check', 're-review', 'verification', 'rollback'])
     writeFileSync(path.join(root, 'prompts', `${name}.md`), name);
   writeFileSync(path.join(root, 'prompts', 'synthesis.shadow.md'), 'shadow synthesis');
   const loaded = loadCharters(root);
+  assert.equal(loaded.rollbackPrompt, 'rollback');
   assert.deepEqual(loaded.reviewers.get('performance'), { text: '# performance\n', shadow: true });
   assert.deepEqual(loaded.reviewers.get('tests'), { text: '# tests\n', shadow: false });
   assert.deepEqual(loaded.shadowPrompts, { synthesis: 'shadow synthesis' });
