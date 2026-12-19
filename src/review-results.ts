@@ -8,6 +8,7 @@ import { lastModel, totalCost, type CallRecord } from './agent.ts';
 import type { Provider } from './config.ts';
 import { callModels, topSeverity, type Results, type ReviewerResult, type ShadowResults } from './results.ts';
 import { changedLines, type Review, type ReviewerOutcome } from './review.ts';
+import type { RevertNote } from './revert.ts';
 
 export interface ReviewContext {
   repository: string;
@@ -34,6 +35,8 @@ export interface ReviewContext {
   recordedHead?: string;
   // For a re-review: what it found of each earlier finding, and the lines changed since the last review.
   reReview?: NonNullable<Results['reReview']>;
+  // What git said of the revert the pull request's commit messages name, when one does (ADR-1016).
+  revert?: RevertNote;
 }
 
 function reviewerResults(outcomes: ReviewerOutcome[], calls: CallRecord[]): ReviewerResult[] {
@@ -86,6 +89,8 @@ export function buildResults(outcome: Review, context: ReviewContext): Results {
       ? { upstream: outcome.upstream, upstreamOmitted: outcome.upstreamOmitted, template: context.template }
       : {}),
     ...(outcome.tracked?.length ? { tracked: outcome.tracked } : {}),
+    ...(context.revert ? { revert: context.revert } : {}),
+    ...(outcome.restored?.length ? { restored: outcome.restored } : {}),
     dropped: outcome.dropped,
     ...(outcome.verification.length ? { refuted: outcome.refuted } : {}),
     ...(outcome.demoted ? { demoted: outcome.demoted } : {}),

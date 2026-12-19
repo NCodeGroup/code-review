@@ -31,6 +31,7 @@ import { planReReview, readEarlierFindings, reReview, runReview } from './rerevi
 import { loadCharters, review } from './review.ts';
 import { buildResults } from './review-results.ts';
 import { newestReviewedHead, upstreamTotal, type Results } from './results.ts';
+import { revertNote } from './revert.ts';
 import { guidanceLabel, planTeaching, teachingFile } from './teach.ts';
 import { gatherChecked } from './template-check.ts';
 import { readClosedIssues, writerCheck } from './writers.ts';
@@ -349,6 +350,7 @@ async function main(): Promise<void> {
       providerReason: choice.reason,
       ...(fallback?.reason ? { switchedToBedrock: fallback.reason } : {}),
       ...(gathered.template ? { template: gathered.template.repository } : {}),
+      ...(gathered.revert ? { revert: revertNote(gathered.revert) } : {}),
       durationMs: Date.now() - started,
       notShown: gathered.files.filter((f) => !f.shown).map((f) => f.path),
       skippedByConfig: gathered.skippedByConfig,

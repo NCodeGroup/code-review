@@ -60,6 +60,7 @@ import {
   type Gathered,
 } from './gather.ts';
 import { printable } from './outputs.ts';
+import { rollbackCharter, rollbackName, settleRestored } from './revert.ts';
 import { settingsFolder, type ProjectCharter } from './settings.ts';
 import { isTemplateOwned, templateVersionFiles, type Template } from './template.ts';
 import { severityRank, type Severity } from './severity.ts';
@@ -151,6 +152,9 @@ export interface Review {
   // Findings an open issue already tracks: not verified, posted as threads or counted in the verdict. A re-review has
   // none.
   tracked?: ReviewedFinding[];
+  // Findings on the code a verified revert brings back, numbered B1, B2 and so on: notes, never threads, and left out of
+  // the verdict and the approval (ADR-1016). Absent or empty when there are none.
+  restored?: ReviewedFinding[];
   // Findings verification refuted and dropped, with its reasons, and every verification call.
   refuted: RefutedFinding[];
   // How many findings verification lowered a severity because it couldn't settle them.
@@ -260,6 +264,9 @@ export interface Charters {
   ruleCheckPrompt: string;
   reReviewPrompt: string;
   verificationPrompt: string;
+  // prompts/rollback.md, the rollback check's charter, which runs only on a verified revert. loadCharters always sets
+  // it; a test's charters may leave it out, and then no rollback check runs.
+  rollbackPrompt?: string;
   reviewers: Map<string, Charter>;
   // prompts/<name>.shadow.md, for each prompt that has one: run alongside the live prompt on a sample of reviews.
   shadowPrompts: Partial<Record<PromptName, string>>;
@@ -325,9 +332,10 @@ export function reviewJobs(
   });
 }
 
-// The reviewers that get an outcome: every selected one, and the rule check when any of its calls is planned.
+// The reviewers that get an outcome: every selected one, and the rule check and the rollback check when any of their
+// calls is planned.
 export function outcomeNames(selected: string[], jobs: Pick<ReviewJob, 'name'>[]): string[] {
-  return [...selected, ...(jobs.some((job) => job.name === ruleCheckName) ? [ruleCheckName] : [])];
+  return [...selected, ...[ruleCheckName, rollbackName].filter((name) => jobs.some((job) => job.name === name))];
 }
 
 export function loadCharters(root: string): Charters {
@@ -353,6 +361,7 @@ export function loadCharters(root: string): Charters {
     ruleCheckPrompt: prompt('rule-check'),
     reReviewPrompt: prompt('re-review'),
     verificationPrompt: prompt('verification'),
+    rollbackPrompt: prompt('rollback'),
     reviewers,
     shadowPrompts,
   };
@@ -1121,6 +1130,10 @@ async function finishReview(
   // Findings an open issue already tracks leave the findings and the verdict, so they aren't verified either.
   const apart = settleTracked(findings, verdict);
   ({ findings, verdict } = apart);
+  // Findings on the code a verified revert brings back are notes: they leave the findings and the verdict, so they
+  // aren't verified either (ADR-1016).
+  const notes = settleRestored(findings, verdict, summary, gathered.revert);
+  ({ findings, verdict, summary } = notes);
 
   // Verification of the merged blockers and should-fixes, with the checkout, on Opus for a deep review's sensitive files.
   // On unless CODE_REVIEW_VERIFICATION=off, and never on a light review. Only the live reviewers' findings reach it: a
@@ -1139,6 +1152,7 @@ async function finishReview(
       charters: new Map([
         ...liveCharters,
         ...(shadow.has(ruleCheckName) ? [] : [[ruleCheckName, charters.ruleCheckPrompt] as const]),
+        ...(charters.rollbackPrompt === undefined ? [] : [[rollbackName, charters.rollbackPrompt] as const]),
       ]),
       log,
       enabled: verificationOn(undefined, (message) => log(`::warning::${message}`)) && depth !== 'light',
@@ -1170,6 +1184,7 @@ async function finishReview(
     upstreamOmitted: settled.upstreamOmitted,
     dropped,
     tracked: apart.tracked,
+    restored: notes.restored,
     refuted: verified.refuted,
     demoted: verified.demoted,
     verification: verified.trace,
@@ -1242,6 +1257,22 @@ async function runReviewers(
     systemPrompt: charters.specialistPrompt,
     charter: job.name === ruleCheckName ? charters.ruleCheckPrompt : charters.reviewers.get(job.name)!.text,
   }));
+  // A verified revert also gets the rollback check on each part, on Sonnet, outside the roster (ADR-1016).
+  const revert = gathered.revert?.verified === true ? gathered.revert : undefined;
+  if (revert && charters.rollbackPrompt !== undefined) {
+    const charter = rollbackCharter(charters.rollbackPrompt, revert);
+    for (let part = 0; part < parts.length; part++)
+      jobs.push({
+        name: rollbackName,
+        part,
+        label: '',
+        tier: 'sonnet',
+        rules: [],
+        role: `reviewer:${rollbackName}`,
+        systemPrompt: charters.specialistPrompt,
+        charter,
+      });
+  }
   // A sampled review runs each job again with the shadow prompts, after the live jobs have written the shared cache.
   const twins: Job[] = jobs.flatMap((job) => {
     const charter = job.name === ruleCheckName ? variants['rule-check'] : undefined;

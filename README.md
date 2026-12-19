@@ -535,6 +535,30 @@ A `/review` from someone with write access always reviews, and counts as their c
 with write access by its author's association or, when that doesn't say so, their permission on the repository; one
 whose permission can't be read doesn't count.
 
+### Reverts
+
+A pull request that only reverts a commit of the base branch is reviewed for what undoing that commit risks, not for
+the code it brings back, once git verifies the revert
+([ADR-1016](docs/decisions/1016-a-revert-verified-from-git-is-approved-unless-a-rollback-hazard-or-its-residue-blocks-it.md)):
+
+- A line of a commit message that starts with `This reverts commit <sha>`, as `git revert` and GitHub's Revert button
+  write it, names the reverted commit; the title and the description never do. The revert is verified when the commits
+  name one such commit, it is on the base branch at the merge base, reverting it there gives the head without a
+  conflict, and whatever else the head changes, the residue, touches no line the revert restores. A partial revert, or
+  a revert of several commits, gets a normal review.
+- A finding on the code the revert brings back is a note: the summary comment lists it, open, under "This revert brings
+  back", and the check run has its details, but it gets no thread, isn't verified and doesn't count toward the verdict
+  or the approval. A finding is on that code when each of its places is within three lines of a line the revert
+  restores, or in a file it restores as a whole. A finding on the residue is a finding, as in any review, and so is any
+  other, such as one on a line neither the revert nor the residue changes.
+- A `rollback` reviewer, outside the roster, checks what undoing the commit risks: a migration or schema change undone,
+  stored data or wire formats the reverted code may have written, a version, release or tag moved back, and removed
+  configuration that others may rely on. A re-review runs it too, on what changed since the last review. Its findings
+  stay findings and can block, and a rollback call that fails keeps the approval back.
+- So a pure revert with no rollback hazard is approved by its first review, with no round of replies to findings on
+  code that passed review before. When the commits name a revert that git can't verify, the summary comment says why in
+  a "Not reviewed as a revert" line, and the review is a normal one.
+
 ### Re-reviews
 
 A review of a pull request the bot has reviewed before, such as a `/review` after changes, is a re-review, so rounds

@@ -11,6 +11,7 @@ import { markContracts } from './contracts.ts';
 import { readDecisions, readProposedDecisions, type Decision } from './context.ts';
 import { bulletGlobs } from './guidance.ts';
 import { writeLog } from './log.ts';
+import type { RevertCheck } from './revert.ts';
 import { globList, readProjectSettings, settingsFolder, splitFrontmatter, type ProjectCharter } from './settings.ts';
 import { answersFile, isTemplateOwned, readTemplate, type Template, type TemplateCandidate } from './template.ts';
 
@@ -83,6 +84,8 @@ export interface Gathered {
   warnings: string[];
   // The project template the repository is made from, when it's one whose files the engine knows.
   template?: Template;
+  // What git says of the revert the pull request's commit messages name, when one does (ADR-1016).
+  revert?: RevertCheck;
 }
 
 const generatedPatterns = [

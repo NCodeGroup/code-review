@@ -10,6 +10,7 @@
 import { errorText } from './comments.ts';
 import { gather, git, readBlobs, readChanges, type Gathered, type PullRequest } from './gather.ts';
 import type { ReadApi } from './github.ts';
+import { checkRevert } from './revert.ts';
 import {
   answersFile,
   answerValues,
@@ -175,8 +176,9 @@ export async function confirmTemplateFiles(
   return new Set([...owned].filter((f) => !projectOwned.has(f) && (!files.includes(f) || confirmed.has(f))));
 }
 
-// gather with the template check in it: the pull request's changes read once, the template's files confirmed through
-// `read`, then everything the reviewers see. The review step and the evals both gather this way.
+// gather with the template check and the revert check in it: the pull request's changes read once, the template's files
+// confirmed through `read`, then everything the reviewers see, and what git says of a revert its commit messages name.
+// The review step and the evals both gather this way.
 export async function gatherChecked(
   pullRequest: PullRequest,
   prPath: string,
@@ -187,5 +189,13 @@ export async function gatherChecked(
 ): Promise<Gathered> {
   const changes = readChanges(pullRequest, prPath, basePath);
   const confirmed = changes.candidate ? await confirmTemplateFiles(changes.candidate, prPath, read, log) : undefined;
-  return gather(pullRequest, prPath, basePath, guidanceDir, confirmed, changes);
+  const gathered = gather(pullRequest, prPath, basePath, guidanceDir, confirmed, changes);
+  const revert = checkRevert(prPath, changes.mergeBase, changes.headSha);
+  if (!revert) return gathered;
+  log(
+    revert.verified
+      ? `Revert of ${revert.commit.slice(0, 7)}, verified from git, with ${revert.residue.size} file(s) beyond the revert`
+      : `Not reviewed as a revert: ${revert.reason}`,
+  );
+  return { ...gathered, revert };
 }

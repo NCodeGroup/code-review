@@ -11,6 +11,7 @@ import { depthLabel, type ReviewDepth } from './depth.ts';
 import { neutralizeProse, neutralizeProseKeeping, plainText } from './markdown.ts';
 import type { EarlierState } from './rereview.ts';
 import type { Finding, ReviewedFinding, Verdict } from './review.ts';
+import type { RevertNote } from './revert.ts';
 import { severityRank, type Severity } from './severity.ts';
 import { earlierThread, type PostedThread } from './threads.ts';
 import { settleVerdict, verdictRank } from './verdict.ts';
@@ -64,6 +65,12 @@ export interface Results {
   // Findings an open issue already tracks, numbered T1, T2 and so on: listed apart, never posted as threads, and left
   // out of the verdict and the counts. Absent when there are none.
   tracked?: ReviewedFinding[];
+  // What git said of the revert the pull request's commit messages name, when one does: verified, with the files beyond
+  // the revert, or why not (ADR-1016).
+  revert?: RevertNote;
+  // Findings on the code a verified revert brings back, numbered B1, B2 and so on: listed as notes, never posted as
+  // threads, and left out of the verdict, the counts and the approval. Absent when there are none.
+  restored?: ReviewedFinding[];
   // Findings that repeat the bot's earlier threads, set by the publish step: listed apart, never posted again or counted
   // in the totals; a dismissed one is out of the verdict too.
   alreadyRaised?: RaisedFinding[];
@@ -363,6 +370,7 @@ export function summaryComment(results: Results, checkUrl: string, interactUrl: 
     `**Verdict: ${verdictLabel[results.verdict]}** — ${neutralizeProseKeeping(results.summary.replace(/</g, '&lt;').replace(/\s*\n\s*/g, ' '), kept)}`,
     '',
     ...(approval === undefined ? [] : [approval, '']),
+    ...(results.revert ? [revertLine(results.revert), ''] : []),
     `**${ran} reviewer${ran === 1 ? '' : 's'} run** — ${count} finding${count === 1 ? '' : 's'}${raised.length ? `, ${raised.length} already raised` : ''} ([run details](${checkUrl}))`,
     '',
     ...droppedNote(results.dropped, checkUrl),
@@ -394,6 +402,7 @@ export function summaryComment(results: Results, checkUrl: string, interactUrl: 
   }
   lines.push(...alreadyRaisedList(results));
   lines.push(...trackedList(results));
+  lines.push(...restoredList(results));
   lines.push(...upstreamList(results));
   lines.push(
     `<sub>${postedNote(results)} ${costLine(results, providerLabel)}, ${Math.round(results.durationMs / 1000)}s, at ${results.headSha.slice(0, 7)}.${switchNote(results)} ([how to interact](${interactUrl}))</sub>`,
@@ -448,6 +457,37 @@ function trackedList(results: Results): string[] {
     ...tracked.map(
       (f) =>
         `- ${severityDot[f.severity]} **${f.id}** \`${cell(f.file)}:${f.line}\`: ${neutralizeProse(cell(f.title))} (tracked in #${f.tracked})`,
+    ),
+    '',
+    '</details>',
+    '',
+  ];
+}
+
+// The line the summary comment and the check run give a pull request whose commit messages name a reverted commit
+// (ADR-1016). Its reason is the engine's own text, which names only the commit.
+export function revertLine(revert: RevertNote): string {
+  if (!revert.verified) return `**Not reviewed as a revert** — ${cell(revert.reason)}, so this is a normal review.`;
+  const short = revert.commit.slice(0, 7);
+  const files = revert.residueFiles.length;
+  if (!files)
+    return `**Revert of ${short}, verified from git** — the head is the base with ${short} reverted. A finding on the code it brings back is a note, not a thread; a rollback hazard or a finding elsewhere can block it.`;
+  return `**Revert of ${short}, verified from git** — ${files === 1 ? '1 file differs' : `${files} files differ`} from the base with ${short} reverted, and those changes are reviewed as usual. A finding on the code the revert brings back is a note, not a thread; a rollback hazard or a finding elsewhere, such as on those changes, can block it.`;
+}
+
+// Findings on the code a verified revert brings back, once, in the summary: notes, which aren't threads and don't count
+// toward the verdict or the approval.
+function restoredList(results: Results): string[] {
+  const restored = results.restored ?? [];
+  if (!restored.length) return [];
+  return [
+    `<details open><summary>This revert brings back (${restored.length})</summary>`,
+    '',
+    "The revert restores this code from before the commit it reverts, so these are notes: they aren't threads and don't count toward the verdict or the approval. Fix them in a pull request of their own.",
+    '',
+    ...restored.map(
+      (f) =>
+        `- ${severityDot[f.severity]} **${f.id}** \`${cell(f.file)}:${f.line}\`: ${neutralizeProse(cell(f.title))}`,
     ),
     '',
     '</details>',
@@ -546,6 +586,16 @@ export function checkSummary(results: Results): string {
     );
   }
   const trackedCount = results.tracked?.length ?? 0;
+  if (results.revert) lines.push('', revertLine(results.revert));
+  const restoredCount = results.restored?.length ?? 0;
+  if (restoredCount) {
+    lines.push(
+      '',
+      restoredCount === 1
+        ? "1 finding sits on code this revert brings back: it's listed as a note after the findings, and isn't posted as a thread or counted in the verdict."
+        : `${restoredCount} findings sit on code this revert brings back: they're listed as notes after the findings, and aren't posted as threads or counted in the verdict.`,
+    );
+  }
   if (trackedCount) {
     lines.push(
       '',
@@ -657,6 +707,13 @@ export function checkText(results: Results): string {
         `- **${f.id} ${severityLabel[f.severity]}** \`${cell(f.file)}:${f.line}\`: **${cell(f.title)}** ${cell(f.problem)} *Fix:* ${cell(f.fix)} — tracked in #${f.tracked}.`,
     ),
   );
+  const restored = list(
+    ['### This revert brings back', ''],
+    (results.restored ?? []).map(
+      (f) =>
+        `- **${f.id} ${severityLabel[f.severity]}** \`${cell(f.file)}:${f.line}\`: **${cell(f.title)}** ${cell(f.problem)} *Fix:* ${cell(f.fix)}`,
+    ),
+  );
   const upstream = list(
     [`### Belongs upstream, in ${cell(results.template ?? 'the project template')}`, ''],
     (results.upstream ?? []).map(
@@ -712,7 +769,7 @@ export function checkText(results: Results): string {
       providers.push(`| ${providerLabel[e.provider]} | ${e.calls} | $${e.costUsd.toFixed(3)} |`);
   }
 
-  const parts = [findings, raised, tracked, upstream, refuted, dropped];
+  const parts = [findings, raised, tracked, restored, upstream, refuted, dropped];
   const shown = fitParts(
     parts.filter((p) => p !== undefined),
     lineSize(reviewers) + lineSize(providers),
@@ -722,6 +779,7 @@ export function checkText(results: Results): string {
     ...render(findings),
     ...render(raised),
     ...render(tracked),
+    ...render(restored),
     ...render(upstream),
     ...render(refuted),
     ...reviewers,
