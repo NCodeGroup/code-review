@@ -553,7 +553,8 @@ the code it brings back, once git verifies the revert
   other, such as one on a line neither the revert nor the residue changes.
 - A `rollback` reviewer, outside the roster, checks what undoing the commit risks: a migration or schema change undone,
   stored data or wire formats the reverted code may have written, a version, release or tag moved back, and removed
-  configuration that others may rely on. Its findings stay findings and can block.
+  configuration that others may rely on. A re-review runs it too, on what changed since the last review. Its findings
+  stay findings and can block, and a rollback call that fails keeps the approval back.
 - So a pure revert with no rollback hazard is approved by its first review, with no round of replies to findings on
   code that passed review before. When the commits name a revert that git can't verify, the summary comment says why in
   a "Not reviewed as a revert" line, and the review is a normal one.

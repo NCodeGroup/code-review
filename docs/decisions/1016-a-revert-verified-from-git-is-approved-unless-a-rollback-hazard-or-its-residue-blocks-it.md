@@ -46,8 +46,9 @@ A revert that git verifies is reviewed for what undoing it risks and for what it
 4. **Rollback check.** A verified revert gets one more reviewer call on each part of the diff, `rollback`, on Sonnet,
    outside the roster, with `prompts/rollback.md` as its charter: migrations and schemas undone, stored data and wire
    formats the reverted code may have written, versions, releases and tags moved back, and removed configuration that
-   others may rely on. Its findings stay findings wherever they sit and can block. A rollback call that fails or is
-   skipped leaves the review incomplete, so it doesn't approve.
+   others may rely on. A re-review of a verified revert makes the call too, on the hunks it reviews, so a revert first
+   verified at a re-review, and residue a later push adds, are checked as well. Its findings stay findings wherever they
+   sit and can block. A rollback call that fails or is skipped leaves the review incomplete, so it doesn't approve.
 5. **Fallback.** Anything else is a normal review. A pull request whose commit messages name no reverted commit gets no
    word about reverts; one whose candidate git can't verify gets a "Not reviewed as a revert" line with the reason,
    which names only the commit.
@@ -71,7 +72,7 @@ A revert that git verifies is reviewed for what undoing it risks and for what it
 
 - A pure revert with no rollback hazard is approved by its first review, and the code it brings back still gets its
   findings, as notes a maintainer can take up in a pull request of its own.
-- A verified revert costs one more reviewer call per part of its diff.
+- A verified revert costs one more reviewer call per part of its diff, and one more in each re-review.
 - A revert of a merge commit is verified against its first parent, as GitHub's revert button and `git revert -m 1`
   make it; a revert against another parent leaves residue on restored lines and gets a normal review.
 - A revert whose extra commit edits restored lines, such as reflowing them, is a partial revert by this rule and gets a
