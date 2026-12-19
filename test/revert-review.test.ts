@@ -304,8 +304,10 @@ test('a verified revert that undoes a migration gets a blocking rollback hazard'
   assert.equal(approval.approve, false);
 });
 
-test('a re-review of a verified revert lists a finding on restored code as a note, not one to post', async () => {
-  const { repo } = revertRepo();
+// A re-review of the revert in `repo` whose only change since the last review is line 5 of src/a.ts, its model calls
+// answered as stub answers them, each reviewer reporting no earlier finding, and the approval the publish step would
+// submit.
+async function reReviewed(repo: string, found: Record<string, Finding[]>, failing = '') {
   const gathered = await gatherChecked(pullRequest(repo, 'Revert'), repo, repo, undefined, noReads);
   const plan = {
     lastHead: 'f'.repeat(40),
@@ -323,15 +325,66 @@ test('a re-review of a verified revert lists a finding on restored code as a not
     plan,
     () => {},
     (async (run: AgentRun, request: AgentRequest) => {
-      const result = await stub({ correctness: [finding('src/a.ts', 5, 'Restored')] }, roles)(run, request);
-      return { ...result, output: { ...(result.output as object), earlier: [] } };
+      const result = await stub(found, roles, failing)(run, request);
+      return result.error ? result : { ...result, output: { ...(result.output as object), earlier: [] } };
     }) as never,
     { enabled: false },
   );
+  const results = buildResults(outcome, {
+    repository: 'o/r',
+    pullRequest: 7,
+    headSha: gathered.pullRequest.headSha,
+    authorCanWrite: true,
+    provider: 'bedrock',
+    providerReason: 'r',
+    durationMs: 1,
+    notShown: [],
+    diff: gathered.diff,
+    ...(gathered.revert ? { revert: revertNote(gathered.revert) } : {}),
+    reReview: {
+      changedLines: plan.changed.lines,
+      earlier: [],
+      ...(outcome.verdictFloor ? { verdictFloor: outcome.verdictFloor } : {}),
+    },
+  });
+  const approval = approvalFor(results, { threads: [], dismissed: new Set() });
+  return { roles, outcome, approval };
+}
+
+test('a re-review of a verified revert lists a finding on restored code as a note, not one to post', async () => {
+  const { repo } = revertRepo();
+  const { outcome, approval } = await reReviewed(repo, { correctness: [finding('src/a.ts', 5, 'Restored')] });
   assert.deepEqual(outcome.findings, []);
   assert.deepEqual(
     outcome.restored?.map((f) => [f.id, f.title]),
     [['B1', 'Restored']],
   );
   assert.equal(outcome.verdict, 'approve');
+  assert.equal(approval.approve, true);
+});
+
+test('a re-review of a verified revert runs the rollback check, whose finding on restored code stays a finding', async () => {
+  const { repo } = revertRepo();
+  const { roles, outcome, approval } = await reReviewed(repo, {
+    correctness: [finding('src/a.ts', 5, 'Restored')],
+    [rollbackName]: [finding('src/a.ts', 5, 'Reads a format the stored data no longer has', 'blocker')],
+  });
+  assert.ok(roles.includes(`reviewer:${rollbackName}`));
+  assert.deepEqual(
+    outcome.findings.map((f) => [f.id, f.title, f.reviewers]),
+    [['F1', 'Reads a format the stored data no longer has', [rollbackName]]],
+  );
+  assert.deepEqual(
+    outcome.restored?.map((f) => [f.id, f.title]),
+    [['B1', 'Restored']],
+  );
+  assert.equal(outcome.verdict, 'request-changes');
+  assert.equal(approval.approve, false);
+});
+
+test('a re-review of a verified revert whose rollback call fails is not approved, and its reviewer row says why', async () => {
+  const { repo } = revertRepo();
+  const { outcome, approval } = await reReviewed(repo, {}, `reviewer:${rollbackName}`);
+  assert.equal(outcome.reviewers.find((r) => r.name === rollbackName)?.error, 'The call failed.');
+  assert.equal(approval.approve, false);
 });
