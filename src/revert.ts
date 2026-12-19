@@ -65,8 +65,9 @@ function rangeLines(start: number, count: number): number[] {
 export function diffSections(diff: string): Section[] | undefined {
   const sections: Section[] = [];
   for (const part of diff.split(/^(?=diff --git )/m).filter((p) => p.startsWith('diff --git '))) {
-    const minus = /^--- (?:a\/(.+)|\/dev\/null)$/m.exec(part);
-    const plus = /^\+\+\+ (?:b\/(.+)|\/dev\/null)$/m.exec(part);
+    // Git ends the name of a path that has a space with a tab, so a reader can tell it from what follows.
+    const minus = /^--- (?:a\/(.+?)|\/dev\/null)\t?$/m.exec(part);
+    const plus = /^\+\+\+ (?:b\/(.+?)|\/dev\/null)\t?$/m.exec(part);
     const same = /^diff --git a\/(.+) b\/\1$/m.exec(part)?.[1];
     const oldPath = minus ? minus[1] : (/^rename from (.+)$/m.exec(part)?.[1] ?? same);
     const newPath = plus ? plus[1] : (/^rename to (.+)$/m.exec(part)?.[1] ?? same);

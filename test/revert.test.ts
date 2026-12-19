@@ -161,6 +161,20 @@ test('diffSections reads each side of a diff with no context, and sideLines keys
   assert.deepEqual(diffSections(''), []);
 });
 
+test('diffSections reads the path of a file with a space as it is, without the tab git ends it with', () => {
+  const diff = ['diff --git a/a b.ts b/a b.ts', '--- a/a b.ts\t', '+++ b/a b.ts\t', '@@ -3,0 +4 @@', '+four', ''].join(
+    '\n',
+  );
+  assert.deepEqual(diffSections(diff), [{ oldPath: 'a b.ts', newPath: 'a b.ts', hunks: true, old: [3, 4], new: [4] }]);
+});
+
+test('checkRevert names a residue file with a space in its path as it is, without the tab git ends it with', () => {
+  const { repo, reverted, mergeBase } = revertRepo();
+  commit(repo, { 'my file.ts': lines(3, 'm') }, 'extra');
+  const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
+  assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map([['my file.ts', [1, 2, 3]]]) });
+});
+
 test('checkRevert verifies a pure revert: the head is the base with the named commit reverted, and has no residue', () => {
   const { repo, reverted, mergeBase } = revertRepo();
   const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
