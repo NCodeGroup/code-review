@@ -37,9 +37,11 @@ A revert that git verifies is reviewed for what undoing it risks and for what it
    something, and the head's differences from that result, the residue, touch no line the revert restores.
 2. **Notes.** On a verified revert, a finding on the code the revert brings back is a note: numbered B1, B2 and so on,
    listed in the summary comment under "This revert brings back" and in the check run, never posted as a thread or
-   verified, and left out of the verdict and the approval. A finding sits on the residue instead when one of its places
-   is within three lines of a residue line or in a file the residue changes as a whole. A re-review treats its findings
-   the same way.
+   verified, and left out of the verdict and the approval. A finding is on that code when each of its places is within
+   three lines of a line the revert restores, as the head has it, or in a file the revert restores as a whole, and none
+   is on the residue: within three lines of a residue line or in a file the residue changes as a whole. Any other
+   finding, such as one on a line neither the revert nor the residue changes, stays a finding. A re-review treats its
+   findings the same way.
 3. **Residue.** A finding on the residue is a finding, as in any review, and can block.
 4. **Rollback check.** A verified revert gets one more reviewer call on each part of the diff, `rollback`, on Sonnet,
    outside the roster, with `prompts/rollback.md` as its charter: migrations and schemas undone, stored data and wire

@@ -548,7 +548,9 @@ the code it brings back, once git verifies the revert
   a revert of several commits, gets a normal review.
 - A finding on the code the revert brings back is a note: the summary comment lists it, open, under "This revert brings
   back", and the check run has its details, but it gets no thread, isn't verified and doesn't count toward the verdict
-  or the approval. A finding on the residue is a finding, as in any review.
+  or the approval. A finding is on that code when each of its places is within three lines of a line the revert
+  restores, or in a file it restores as a whole. A finding on the residue is a finding, as in any review, and so is any
+  other, such as one on a line neither the revert nor the residue changes.
 - A `rollback` reviewer, outside the roster, checks what undoing the commit risks: a migration or schema change undone,
   stored data or wire formats the reverted code may have written, a version, release or tag moved back, and removed
   configuration that others may rely on. Its findings stay findings and can block.
