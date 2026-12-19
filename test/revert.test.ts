@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import type { PullRequest } from '../src/gather.ts';
 import type { ReviewedFinding } from '../src/review.ts';
 import {
   checkRevert,
@@ -20,6 +21,7 @@ import {
   sideLines,
   type RevertCheck,
 } from '../src/revert.ts';
+import { gatherChecked } from '../src/template-check.ts';
 
 const made: string[] = [];
 after(() => {
@@ -363,4 +365,37 @@ test('revertNote keeps the residue files, and rollbackCharter names the commit a
     rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: new Map() }),
     /reverted, and nothing more\.$/,
   );
+});
+
+const noReads = async (): Promise<unknown> => {
+  throw new Error('No API read expected.');
+};
+
+test('gatherChecked records what git says of a revert its commit messages name, and logs it', async () => {
+  const { repo, reverted } = revertRepo();
+  const pullRequest = (): PullRequest => ({
+    repository: 'o/r',
+    number: 7,
+    title: 'Revert',
+    author: 'a',
+    authorAssociation: 'MEMBER',
+    authorCanWrite: true,
+    draft: false,
+    baseRef: 'main',
+    baseSha: git(repo, 'rev-parse', 'main'),
+    headSha: git(repo, 'rev-parse', 'HEAD'),
+  });
+  const logs: string[] = [];
+  const gathered = await gatherChecked(pullRequest(), repo, repo, undefined, noReads, (line) => logs.push(line));
+  assert.deepEqual(gathered.revert, { verified: true, commit: reverted, residue: new Map() });
+  git(repo, 'commit', '-q', '--amend', '-m', `Revert "gone"\n\nThis reverts commit ${'f'.repeat(40)}.`);
+  const unread = await gatherChecked(pullRequest(), repo, repo, undefined, noReads, (line) => logs.push(line));
+  assert.equal(unread.revert?.verified, false);
+  git(repo, 'commit', '-q', '--amend', '-m', 'Revert "the change"');
+  const plain = await gatherChecked(pullRequest(), repo, repo, undefined, noReads, (line) => logs.push(line));
+  assert.equal(plain.revert, undefined);
+  assert.deepEqual(logs, [
+    `Revert of ${reverted.slice(0, 7)}, verified from git, with 0 file(s) beyond the revert`,
+    "Not reviewed as a revert: fffffff can't be read in the checkout",
+  ]);
 });
