@@ -267,6 +267,47 @@ test('checkRevert leaves a partial revert unverified: the head keeps or changes 
   });
 });
 
+test('checkRevert leaves a partial revert unverified when the head renames a file the revert adds back', () => {
+  // Reverting the commit that deletes c.ts adds it back, each of its lines restored, and the head's pure rename of it
+  // changes it as a whole, with no line listed, which overlaps them.
+  const repo = temp('revert-whole-');
+  git(repo, 'init', '-q', '-b', 'main');
+  commit(repo, { 'a.ts': lines(3, 'a'), 'c.ts': lines(3, 'c') }, 'main');
+  git(repo, 'rm', '-q', 'c.ts');
+  git(repo, 'commit', '-q', '-m', 'drop c.ts');
+  const reverted = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', '-q', '-b', 'topic');
+  git(repo, 'revert', '--no-edit', 'HEAD');
+  git(repo, 'mv', 'c.ts', 'd.ts');
+  git(repo, 'commit', '-q', '-m', 'rename c.ts');
+  assert.deepEqual(checkRevert(repo, reverted, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    commit: reverted,
+    reason: `the head changes lines that reverting ${reverted.slice(0, 7)} restores, as a partial revert does`,
+  });
+});
+
+test('checkRevert leaves a partial revert unverified when the head edits a file the revert renames back', () => {
+  // Reverting the commit that renames c.ts to d.ts renames it back, which changes c.ts as a whole, with no line listed,
+  // so the head's edit of a line of it overlaps what the revert restores.
+  const repo = temp('revert-whole-');
+  git(repo, 'init', '-q', '-b', 'main');
+  commit(repo, { 'a.ts': lines(3, 'a'), 'c.ts': lines(3, 'c') }, 'main');
+  git(repo, 'mv', 'c.ts', 'd.ts');
+  git(repo, 'commit', '-q', '-m', 'rename c.ts');
+  const reverted = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', '-q', '-b', 'topic');
+  git(repo, 'revert', '--no-edit', 'HEAD');
+  const edited = lines(3, 'c');
+  edited[1] = 'edited 2';
+  commit(repo, { 'c.ts': edited }, 'edit c.ts');
+  assert.deepEqual(checkRevert(repo, reverted, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    commit: reverted,
+    reason: `the head changes lines that reverting ${reverted.slice(0, 7)} restores, as a partial revert does`,
+  });
+});
+
 test("checkRevert leaves a revert unverified when the named commit isn't on the base, can't be read, or there are two", () => {
   const { repo, mergeBase } = revertRepo();
   git(repo, 'checkout', '-q', '-b', 'side', 'main~1');
