@@ -13,6 +13,7 @@ import { after, test } from 'node:test';
 import type { AgentRequest, AgentResult, AgentRun } from '../src/agent.ts';
 import { approvalFor } from '../src/approval.ts';
 import type { Gathered, PullRequest } from '../src/gather.ts';
+import { reReview } from '../src/rereview.ts';
 import { checkSummary, checkText, summaryComment } from '../src/results.ts';
 import { loadCharters, review, type Finding } from '../src/review.ts';
 import { buildResults } from '../src/review-results.ts';
@@ -272,4 +273,36 @@ test('a verified revert that undoes a migration gets a blocking rollback hazard'
   );
   assert.equal(results.verdict, 'request-changes');
   assert.equal(approval.approve, false);
+});
+
+test('a re-review of a verified revert lists a finding on restored code as a note, not one to post', async () => {
+  const { repo } = revertRepo();
+  const gathered = await gatherChecked(pullRequest(repo, 'Revert'), repo, repo, undefined, noReads);
+  const plan = {
+    lastHead: 'f'.repeat(40),
+    changed: { lines: { 'src/a.ts': [5] }, hunks: 1, removed: {} },
+    diff: gathered.diff,
+    takenBack: '',
+    earlier: [],
+    earlierUnread: false,
+  };
+  const roles: string[] = [];
+  const outcome = await reReview(
+    { provider: 'bedrock', proxyUrl: 'http://127.0.0.1:1', checkout: repo },
+    gathered,
+    loadCharters(root),
+    plan,
+    () => {},
+    (async (run: AgentRun, request: AgentRequest) => {
+      const result = await stub({ correctness: [finding('src/a.ts', 5, 'Restored')] }, roles)(run, request);
+      return { ...result, output: { ...(result.output as object), earlier: [] } };
+    }) as never,
+    { enabled: false },
+  );
+  assert.deepEqual(outcome.findings, []);
+  assert.deepEqual(
+    outcome.restored?.map((f) => [f.id, f.title]),
+    [['B1', 'Restored']],
+  );
+  assert.equal(outcome.verdict, 'approve');
 });

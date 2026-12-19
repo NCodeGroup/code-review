@@ -21,6 +21,7 @@ import { githubApi } from './github.ts';
 import { writeLog } from './log.ts';
 import { botLogin, earlierFindingLink, recordedHead } from './results.ts';
 import { readThreadPages } from './review-threads.ts';
+import { settleRestored } from './revert.ts';
 import {
   byOwner,
   completeList,
@@ -819,6 +820,7 @@ export async function reReview(
     dropped: DroppedFinding[] = [],
     upstream: { upstream: ReviewedFinding[]; omitted: number } = { upstream: [], omitted: 0 },
     repeated: ReviewedFinding[] = [],
+    restored: ReviewedFinding[] = [],
   ): ReReview => {
     const summary = reReviewSummary({
       lastHead: plan.lastHead,
@@ -851,6 +853,7 @@ export async function reReview(
       summary: deep ? `${depthLabel.deep}: ${summary}` : summary,
       verdict: reReviewVerdict(findings, statuses, incomplete),
       findings: [...findings, ...repeated],
+      restored,
       upstream: upstream.upstream,
       upstreamOmitted: upstream.omitted,
       dropped,
@@ -963,7 +966,9 @@ export async function reReview(
   // As for a first review, a finding below blocker on the template's files is listed for the template's repository.
   const placed = byOwner(distinct, gathered.template);
   const upstream = upstreamFindings(placed.upstream);
-  const numbered = numberFindings(placed.own);
+  // As for a first review, a finding on the code a verified revert brings back is a note, not one to post (ADR-1016).
+  const notes = settleRestored(numberFindings(placed.own), undefined, '', gathered.revert);
+  const numbered = notes.findings;
   const repeated = repeatedFindings(
     reported.filter((f) => f.repeatsEarlier),
     numbered.length,
@@ -987,6 +992,7 @@ export async function reReview(
     dropped,
     upstream,
     repeated,
+    notes.restored,
   );
 }
 
