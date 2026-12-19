@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import type { PullRequest } from '../src/gather.ts';
+import { checkSummary, checkText, summaryComment, type Results } from '../src/results.ts';
 import type { ReviewedFinding } from '../src/review.ts';
 import {
   checkRevert,
@@ -398,4 +399,61 @@ test('gatherChecked records what git says of a revert its commit messages name, 
     `Revert of ${reverted.slice(0, 7)}, verified from git, with 0 file(s) beyond the revert`,
     "Not reviewed as a revert: fffffff can't be read in the checkout",
   ]);
+});
+
+const resultsWith = (extra: Partial<Results>): Results =>
+  ({
+    findings: [finding('b.ts', 15)],
+    reviewers: [],
+    skipped: [],
+    synthesisModel: 'opus',
+    provider: 'bedrock',
+    costUsd: 0,
+    durationMs: 0,
+    headSha: 'h'.repeat(40),
+    summary: 'S.',
+    verdict: 'comment',
+    calls: [],
+    dropped: [],
+    notShown: [],
+    ...extra,
+  }) as unknown as Results;
+
+test('the summary comment and the check run say what git said of a revert, and list its notes apart', () => {
+  const commit = 'a'.repeat(40);
+  const withResidue = resultsWith({
+    restored: [{ ...finding('a.ts', 5), id: 'B1' }],
+    revert: { verified: true, commit, residueFiles: ['b.ts'] },
+  });
+  const summary = summaryComment(withResidue, 'https://check', 'https://help');
+  assert.match(
+    summary,
+    /\*\*Revert of aaaaaaa, verified from git\*\* — 1 file differs from the base with aaaaaaa reverted, and those changes are reviewed as usual\./,
+  );
+  assert.match(summary, /<details open><summary>This revert brings back \(1\)<\/summary>/);
+  assert.match(summary, /- 🟠 \*\*B1\*\* `a\.ts:5`: a\.ts:5/);
+  assert.match(checkSummary(withResidue), /1 finding sits on code this revert brings back: it's listed as a note/);
+  assert.match(
+    checkText(withResidue),
+    /### This revert brings back\n\n- \*\*B1 Should fix\*\* `a\.ts:5`: \*\*a\.ts:5\*\* p \*Fix:\* f/,
+  );
+  const pure = resultsWith({
+    findings: [],
+    restored: [
+      { ...finding('a.ts', 5), id: 'B1' },
+      { ...finding('a.ts', 9), id: 'B2' },
+    ],
+    revert: { verified: true, commit, residueFiles: [] },
+  });
+  assert.match(
+    summaryComment(pure, 'https://check', 'https://help'),
+    /the head is the base with aaaaaaa reverted\. A finding on the code it brings back is a note, not a thread; only a rollback hazard can block it\./,
+  );
+  assert.match(checkSummary(pure), /2 findings sit on code this revert brings back: they're listed as notes/);
+  const unverified = resultsWith({ revert: { verified: false, commit, reason: 'r <x>' } });
+  const fallback = summaryComment(unverified, 'https://check', 'https://help');
+  assert.match(fallback, /\*\*Not reviewed as a revert\*\* — r &lt;x>, so this is a normal review\./);
+  assert.doesNotMatch(fallback, /This revert brings back/);
+  assert.match(checkSummary(unverified), /\*\*Not reviewed as a revert\*\*/);
+  assert.doesNotMatch(summaryComment(resultsWith({}), 'https://check', 'https://help'), /Revert of|as a revert/);
 });
