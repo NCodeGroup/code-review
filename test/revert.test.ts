@@ -195,6 +195,43 @@ test('checkRevert verifies a revert with an extra commit and a merge of the base
   assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map([['b.ts', [15]]]) });
 });
 
+// main has a.ts and b.ts; a feature branch changes line 5 of a.ts, main changes line 15 of b.ts, and main merges the
+// feature branch with a merge commit. The topic branch reverts that merge with git revert -m against the parent given.
+// Returns the repository on the topic branch and the merge commit, which is also the merge base.
+function mergeRevertRepo(parent: 1 | 2): { repo: string; merge: string } {
+  const repo = temp('revert-merge-');
+  git(repo, 'init', '-q', '-b', 'main');
+  commit(repo, { 'a.ts': lines(40, 'a'), 'b.ts': lines(20, 'b') }, 'main');
+  git(repo, 'checkout', '-q', '-b', 'feature');
+  const feature = lines(40, 'a');
+  feature[4] = 'feature 5';
+  commit(repo, { 'a.ts': feature }, 'the feature');
+  git(repo, 'checkout', '-q', 'main');
+  const moved = lines(20, 'b');
+  moved[14] = 'main 15';
+  commit(repo, { 'b.ts': moved }, 'main moves');
+  git(repo, 'merge', '-q', '--no-ff', '--no-edit', 'feature');
+  const merge = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', '-q', '-b', 'topic');
+  git(repo, 'revert', '--no-edit', '-m', String(parent), merge);
+  return { repo, merge };
+}
+
+test('checkRevert verifies the revert of a merge commit against its first parent, as git revert -m 1 makes it', () => {
+  const { repo, merge } = mergeRevertRepo(1);
+  const check = checkRevert(repo, merge, git(repo, 'rev-parse', 'HEAD'));
+  assert.deepEqual(check, { verified: true, commit: merge, residue: new Map() });
+});
+
+test('checkRevert leaves the revert of a merge commit against its second parent unverified, as a partial revert', () => {
+  const { repo, merge } = mergeRevertRepo(2);
+  assert.deepEqual(checkRevert(repo, merge, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    commit: merge,
+    reason: `the head changes lines that reverting ${merge.slice(0, 7)} restores, as a partial revert does`,
+  });
+});
+
 test('checkRevert is undefined when no commit message names a reverted commit, whatever the title says', () => {
   const { repo, mergeBase } = revertRepo();
   git(repo, 'commit', '-q', '--amend', '-m', 'Revert "the change"');
