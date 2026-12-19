@@ -5,19 +5,19 @@
 // revert is verified when the pull request's commits name that one commit, it is on the base branch at the merge base,
 // and reverting it there gives the head, apart from the residue, the head's changes beyond the revert, which never touch
 // a line the revert restores. A finding on the code the revert brings back is a note, not a thread, and leaves the
-// verdict and the approval; a finding the rollback check raises, and one on the residue, stay findings. Anything git
-// can't confirm leaves the review a normal one.
+// verdict and the approval; a finding the rollback check raises, one on the residue and one off the lines the revert
+// restores stay findings. Anything git can't confirm leaves the review a normal one.
 
 import { git } from './gather.ts';
-import type { ReviewedFinding, Verdict } from './review.ts';
+import type { Place, ReviewedFinding, Verdict } from './review.ts';
 import { snapDistance } from './threads.ts';
 import { settleVerdict } from './verdict.ts';
 
 // What git says of a pull request whose commit messages name a reverted commit. The residue holds, per file, the head's
 // lines that differ from the base with the commit reverted; a file with no line listed differs as a whole, such as a
-// binary file or one the head deletes or renames.
+// binary file or one the head deletes or renames. `restores` holds, the same way, the head's lines the revert restores.
 export type RevertCheck =
-  | { verified: true; commit: string; residue: Map<string, number[]> }
+  | { verified: true; commit: string; residue: Map<string, number[]>; restores: Map<string, number[]> }
   | { verified: false; commit?: string; reason: string };
 
 // What the results keep of the check, for the summary comment and the check run.
@@ -116,6 +116,23 @@ function overlap(a: ReadonlyMap<string, number[]>, b: ReadonlyMap<string, number
   return false;
 }
 
+// The head's lines the revert restores: those it changes from the merge base, less the residue's. A file the residue
+// changes as a whole, or whose every changed line is the residue's, restores nothing.
+function withoutResidue(
+  changed: ReadonlyMap<string, number[]>,
+  residue: ReadonlyMap<string, number[]>,
+): Map<string, number[]> {
+  const restores = new Map<string, number[]>();
+  for (const [file, lines] of changed) {
+    const own = residue.get(file);
+    if (own && !own.length) continue;
+    const kept = own ? lines.filter((line) => !own.includes(line)) : lines;
+    if (lines.length && !kept.length) continue;
+    restores.set(file, kept);
+  }
+  return restores;
+}
+
 // Checks the revert the pull request's commit messages name, in the checkout that holds its head and the base branch's
 // history: undefined when no message names a reverted commit. Every reason names only the commit, never the pull
 // request's text.
@@ -163,17 +180,20 @@ export function checkRevert(checkout: string, mergeBase: string, head: string): 
     );
   let reverted: Section[] | undefined;
   let beyond: Section[] | undefined;
+  let changed: Section[] | undefined;
   try {
     reverted = diff(mergeBase, tree);
     beyond = diff(tree, head);
+    changed = diff(mergeBase, head);
   } catch {
     return unverified(`git can't compare the head with ${short} reverted`);
   }
-  if (!reverted || !beyond) return unverified(`a path that reverting ${short} changes can't be read`);
+  if (!reverted || !beyond || !changed) return unverified(`a path that reverting ${short} changes can't be read`);
   if (!reverted.length) return unverified(`reverting ${short} at the merge base changes nothing`);
   if (overlap(sideLines(reverted, 'new'), sideLines(beyond, 'old')))
     return unverified(`the head changes lines that reverting ${short} restores, as a partial revert does`);
-  return { verified: true, commit, residue: sideLines(beyond, 'new') };
+  const residue = sideLines(beyond, 'new');
+  return { verified: true, commit, residue, restores: withoutResidue(sideLines(changed, 'new'), residue) };
 }
 
 // What the results keep of a check: the residue's files, not its lines.
@@ -199,22 +219,36 @@ export function rollbackCharter(prompt: string, revert: Extract<RevertCheck, { v
   return `${prompt.trim()}\n\nThis pull request reverts commit ${revert.commit}, verified from git: its head is the base at the merge base with that commit reverted${residue}.`;
 }
 
+// Whether a place is in a file `lines` lists, within snapDistance of a line it lists there, or anywhere in it when it
+// lists none.
+function near(place: Place, lines: ReadonlyMap<string, number[]>): boolean {
+  const listed = lines.get(place.file);
+  if (!listed) return false;
+  return !listed.length || listed.some((line) => Math.abs(line - place.line) <= snapDistance);
+}
+
 // Whether a finding sits on the residue: a place of it, its own or an "also at" one, in a file the residue changes,
 // within snapDistance of a line it changes, or anywhere in a file it changes as a whole.
 export function onResidue(
   finding: Pick<ReviewedFinding, 'file' | 'line' | 'places'>,
   residue: ReadonlyMap<string, number[]>,
 ): boolean {
-  return [finding, ...(finding.places ?? [])].some((place) => {
-    const lines = residue.get(place.file);
-    if (!lines) return false;
-    return !lines.length || lines.some((line) => Math.abs(line - place.line) <= snapDistance);
-  });
+  return [finding, ...(finding.places ?? [])].some((place) => near(place, residue));
+}
+
+// Whether a finding sits on the code the revert brings back: every place of it, its own and each "also at" one, within
+// snapDistance of a line the revert restores, or anywhere in a file it restores as a whole.
+export function onRestored(
+  finding: Pick<ReviewedFinding, 'file' | 'line' | 'places'>,
+  restores: ReadonlyMap<string, number[]>,
+): boolean {
+  return [finding, ...(finding.places ?? [])].every((place) => near(place, restores));
 }
 
 // On a verified revert, findings on the code it brings back leave the findings and the verdict: they are listed apart as
 // notes, numbered B1, B2 and so on, and the rest are renumbered. A finding the rollback check raised stays, wherever it
-// sits, and so does one on the residue. When none stays, the summary says why the notes don't block.
+// sits, and so does one with a place on the residue or off the lines the revert restores. When none stays, the summary
+// says why the notes don't block.
 export function settleRestored(
   findings: ReviewedFinding[],
   verdict: Verdict | undefined,
@@ -222,8 +256,9 @@ export function settleRestored(
   revert: RevertCheck | undefined,
 ): { findings: ReviewedFinding[]; restored: ReviewedFinding[]; verdict: Verdict | undefined; summary: string } {
   if (!revert?.verified) return { findings, restored: [], verdict, summary };
-  const { residue } = revert;
-  const broughtBack = (f: ReviewedFinding) => !f.reviewers.includes(rollbackName) && !onResidue(f, residue);
+  const { residue, restores } = revert;
+  const broughtBack = (f: ReviewedFinding) =>
+    !f.reviewers.includes(rollbackName) && !onResidue(f, residue) && onRestored(f, restores);
   const restored = findings.filter(broughtBack);
   if (!restored.length) return { findings, restored: [], verdict, summary };
   const own = findings.filter((f) => !broughtBack(f)).map((f, i) => ({ ...f, id: `F${i + 1}` }));

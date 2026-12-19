@@ -16,6 +16,7 @@ import {
   checkRevert,
   diffSections,
   onResidue,
+  onRestored,
   revertCandidates,
   revertNote,
   rollbackCharter,
@@ -172,13 +173,23 @@ test('checkRevert names a residue file with a space in its path as it is, withou
   const { repo, reverted, mergeBase } = revertRepo();
   commit(repo, { 'my file.ts': lines(3, 'm') }, 'extra');
   const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
-  assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map([['my file.ts', [1, 2, 3]]]) });
+  assert.deepEqual(check, {
+    verified: true,
+    commit: reverted,
+    residue: new Map([['my file.ts', [1, 2, 3]]]),
+    restores: new Map([['a.ts', [5, 30, 31]]]),
+  });
 });
 
 test('checkRevert verifies a pure revert: the head is the base with the named commit reverted, and has no residue', () => {
   const { repo, reverted, mergeBase } = revertRepo();
   const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
-  assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map() });
+  assert.deepEqual(check, {
+    verified: true,
+    commit: reverted,
+    residue: new Map(),
+    restores: new Map([['a.ts', [5, 30, 31]]]),
+  });
 });
 
 test('checkRevert verifies a revert with an extra commit and a merge of the base, and keeps only the extra lines as residue', () => {
@@ -192,7 +203,12 @@ test('checkRevert verifies a revert with an extra commit and a merge of the base
   git(repo, 'merge', '-q', '--no-edit', 'main');
   const mergeBase = git(repo, 'merge-base', 'main', 'HEAD');
   const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
-  assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map([['b.ts', [15]]]) });
+  assert.deepEqual(check, {
+    verified: true,
+    commit: reverted,
+    residue: new Map([['b.ts', [15]]]),
+    restores: new Map([['a.ts', [5, 30, 31]]]),
+  });
 });
 
 // main has a.ts and b.ts; a feature branch changes line 5 of a.ts, main changes line 15 of b.ts, and main merges the
@@ -220,7 +236,7 @@ function mergeRevertRepo(parent: 1 | 2): { repo: string; merge: string } {
 test('checkRevert verifies the revert of a merge commit against its first parent, as git revert -m 1 makes it', () => {
   const { repo, merge } = mergeRevertRepo(1);
   const check = checkRevert(repo, merge, git(repo, 'rev-parse', 'HEAD'));
-  assert.deepEqual(check, { verified: true, commit: merge, residue: new Map() });
+  assert.deepEqual(check, { verified: true, commit: merge, residue: new Map(), restores: new Map([['a.ts', [5]]]) });
 });
 
 test('checkRevert leaves the revert of a merge commit against its second parent unverified, as a partial revert', () => {
@@ -336,6 +352,10 @@ const verified: RevertCheck = {
     ['b.ts', [15]],
     ['bin.png', []],
   ]),
+  restores: new Map([
+    ['a.ts', [5, 30, 31]],
+    ['img.png', []],
+  ]),
 };
 
 test('onResidue counts a place within snapDistance of a residue line, in a whole residue file, or an "also at" place', () => {
@@ -347,13 +367,24 @@ test('onResidue counts a place within snapDistance of a residue line, in a whole
   assert.equal(onResidue({ ...finding('a.ts', 5), places: [{ file: 'b.ts', line: 14 }] }, residue), true);
 });
 
-test('settleRestored makes findings on restored code notes, keeps the residue and the rollback check, and eases the verdict', () => {
+test('onRestored needs every place within snapDistance of a restored line or in a file restored as a whole', () => {
+  const restores = (verified as { restores: Map<string, number[]> }).restores;
+  assert.equal(onRestored(finding('a.ts', 8), restores), true);
+  assert.equal(onRestored(finding('a.ts', 9), restores), false);
+  assert.equal(onRestored(finding('img.png', 1), restores), true);
+  assert.equal(onRestored(finding('b.ts', 5), restores), false);
+  assert.equal(onRestored({ ...finding('a.ts', 5), places: [{ file: 'img.png', line: 3 }] }, restores), true);
+  assert.equal(onRestored({ ...finding('a.ts', 5), places: [{ file: 'b.ts', line: 5 }] }, restores), false);
+});
+
+test('settleRestored makes findings on restored code notes, keeps the residue, the rollback check and findings off restored lines, and eases the verdict', () => {
   const out = settleRestored(
     [
       finding('a.ts', 5),
       finding('b.ts', 15),
       finding('a.ts', 31, [rollbackName], 'blocker'),
-      finding('a.ts', 9, ['tests'], 'blocker'),
+      finding('a.ts', 8, ['tests'], 'blocker'),
+      finding('a.ts', 20),
     ],
     'request-changes',
     'S.',
@@ -364,13 +395,14 @@ test('settleRestored makes findings on restored code notes, keeps the residue an
     [
       ['F1', 'b.ts:15'],
       ['F2', 'a.ts:31'],
+      ['F3', 'a.ts:20'],
     ],
   );
   assert.deepEqual(
     out.restored.map((f) => [f.id, f.title]),
     [
       ['B1', 'a.ts:5'],
-      ['B2', 'a.ts:9'],
+      ['B2', 'a.ts:8'],
     ],
   );
   assert.equal(out.verdict, 'request-changes');
@@ -378,7 +410,12 @@ test('settleRestored makes findings on restored code notes, keeps the residue an
 });
 
 test('settleRestored approves a pure revert whose findings are all on restored code, and says so in the summary', () => {
-  const pure: RevertCheck = { verified: true, commit: 'a'.repeat(40), residue: new Map() };
+  const pure: RevertCheck = {
+    verified: true,
+    commit: 'a'.repeat(40),
+    residue: new Map(),
+    restores: new Map([['a.ts', [5]]]),
+  };
   const out = settleRestored([finding('a.ts', 5)], 'comment', 'S.', pure);
   assert.deepEqual(out.findings, []);
   assert.deepEqual(
@@ -418,11 +455,11 @@ test('revertNote keeps the residue files, and rollbackCharter names the commit a
   );
   const many = new Map(Array.from({ length: 22 }, (_, i) => [`f${i}.ts`, [1]] as [string, number[]]));
   assert.match(
-    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: many }),
+    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: many, restores: new Map() }),
     /"f19\.ts" and 2 more\.$/,
   );
   assert.match(
-    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: new Map() }),
+    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: new Map(), restores: new Map() }),
     /reverted, and nothing more\.$/,
   );
 });
@@ -447,7 +484,12 @@ test('gatherChecked records what git says of a revert its commit messages name, 
   });
   const logs: string[] = [];
   const gathered = await gatherChecked(pullRequest(), repo, repo, undefined, noReads, (line) => logs.push(line));
-  assert.deepEqual(gathered.revert, { verified: true, commit: reverted, residue: new Map() });
+  assert.deepEqual(gathered.revert, {
+    verified: true,
+    commit: reverted,
+    residue: new Map(),
+    restores: new Map([['a.ts', [5, 30, 31]]]),
+  });
   git(repo, 'commit', '-q', '--amend', '-m', `Revert "gone"\n\nThis reverts commit ${'f'.repeat(40)}.`);
   const unread = await gatherChecked(pullRequest(), repo, repo, undefined, noReads, (line) => logs.push(line));
   assert.equal(unread.revert?.verified, false);

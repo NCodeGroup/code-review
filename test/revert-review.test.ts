@@ -241,6 +241,26 @@ test('a revert with an extra commit gets blocking findings on that commit lines 
   assert.match(summaryComment(results, 'https://check', 'https://help'), /1 file differs from the base with/);
 });
 
+test('a verified revert with residue keeps a finding on a line neither the revert nor the residue changes', async () => {
+  const { repo } = revertRepo();
+  const b = lines(20, 'b');
+  b[14] = 'extra 15';
+  commit(repo, { 'src/b.ts': b }, 'extra');
+  const { results, approval } = await reviewed(repo, `Revert "the change"`, {
+    correctness: [finding('src/a.ts', 5, 'Restored'), finding('src/a.ts', 20, 'Unchanged')],
+  });
+  assert.equal(results.revert?.verified, true);
+  assert.deepEqual(
+    results.findings.map((f) => [f.id, f.title]),
+    [['F1', 'Unchanged']],
+  );
+  assert.deepEqual(
+    results.restored?.map((f) => [f.id, f.title]),
+    [['B1', 'Restored']],
+  );
+  assert.equal(approval.approve, false);
+});
+
 test('a pull request titled as a revert whose diff is no revert of a commit on the base gets a normal review', async () => {
   const { repo, reverted } = revertRepo();
   git(repo, 'commit', '-q', '--amend', '-m', 'Revert "the change"');
