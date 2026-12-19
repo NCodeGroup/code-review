@@ -11,7 +11,7 @@ import { approvalFor } from '../src/approval.ts';
 import type { PullRequest } from '../src/gather.ts';
 import { checkSummary, checkText, summaryComment, type Results } from '../src/results.ts';
 import { buildResults } from '../src/review-results.ts';
-import type { Review, ReviewedFinding } from '../src/review.ts';
+import { outcomeNames, type Review, type ReviewedFinding } from '../src/review.ts';
 import {
   checkRevert,
   diffSections,
@@ -363,6 +363,12 @@ test('settleRestored changes nothing without a verified revert', () => {
     assert.deepEqual(out.restored, []);
     assert.equal(out.verdict, 'comment');
   }
+});
+
+test('outcomeNames gives the rollback check an outcome only when a rollback job is planned', () => {
+  const planned = [{ name: 'conventions' }, { name: rollbackName }];
+  assert.deepEqual(outcomeNames(['conventions'], planned), ['conventions', rollbackName]);
+  assert.deepEqual(outcomeNames(['conventions'], [{ name: 'conventions' }]), ['conventions']);
 });
 
 test('revertNote keeps the residue files, and rollbackCharter names the commit and quotes the residue files', () => {

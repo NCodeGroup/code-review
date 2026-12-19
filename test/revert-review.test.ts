@@ -122,10 +122,11 @@ const finding = (file: string, line: number, title: string, severity: Finding['s
 });
 
 // Answers each model call: the reviewers named in `found` report those findings, synthesis keeps every finding as it
-// came, and every other call finds nothing.
-function stub(found: Record<string, Finding[]>, roles: string[]) {
+// came, and every other call finds nothing. The call whose role is `failing` fails.
+function stub(found: Record<string, Finding[]>, roles: string[], failing = '') {
   return async <T>(run: AgentRun, request: AgentRequest): Promise<AgentResult<T>> => {
     roles.push(request.role);
+    if (request.role === failing) return { output: undefined, records: [], error: 'The call failed.' };
     const prompt = Array.isArray(request.prompt) ? request.prompt.join('\n') : request.prompt;
     const raw = /<findings>\n([\s\S]*)\n<\/findings>/.exec(prompt)?.[1];
     const output =
@@ -163,7 +164,7 @@ const noReads = async (): Promise<unknown> => {
   throw new Error('No API read expected.');
 };
 
-async function reviewed(repo: string, title: string, found: Record<string, Finding[]>) {
+async function reviewed(repo: string, title: string, found: Record<string, Finding[]>, failing = '') {
   const gathered: Gathered = await gatherChecked(pullRequest(repo, title), repo, repo, undefined, noReads);
   const roles: string[] = [];
   const outcome = await review({
@@ -171,7 +172,7 @@ async function reviewed(repo: string, title: string, found: Record<string, Findi
     gathered,
     charters: loadCharters(root),
     log: () => {},
-    agent: stub(found, roles),
+    agent: stub(found, roles, failing),
   });
   const results = buildResults(outcome, {
     repository: 'o/r',
@@ -209,6 +210,14 @@ test('a pure revert is approved with its finding on restored code as a note, aft
   assert.match(summary, /\*\*B1\*\* `src\/a\.ts:5`: Swapped arguments/);
   assert.match(checkSummary(results), /1 finding sits on code this revert brings back/);
   assert.match(checkText(results), /### This revert brings back\n\n- \*\*B1 Should fix\*\* `src\/a\.ts:5`/);
+});
+
+test('a verified revert whose rollback call fails is not approved, and its reviewer row says why', async () => {
+  const { repo } = revertRepo();
+  const { results, approval } = await reviewed(repo, `Revert "the change"`, {}, `reviewer:${rollbackName}`);
+  assert.equal(results.revert?.verified, true);
+  assert.equal(results.reviewers.find((r) => r.name === rollbackName)?.error, 'The call failed.');
+  assert.equal(approval.approve, false);
 });
 
 test('a revert with an extra commit gets blocking findings on that commit lines only', async () => {
