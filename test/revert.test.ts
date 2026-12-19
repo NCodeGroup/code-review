@@ -181,6 +181,21 @@ test('checkRevert names a residue file with a space in its path as it is, withou
   });
 });
 
+test('checkRevert leaves a file the residue changes as a whole out of the lines the revert restores', () => {
+  // A binary file the head adds has no hunks, so it is changed as a whole both in the residue and in the head's changes
+  // from the merge base, and no line of it is one the revert restores.
+  const { repo, reverted, mergeBase } = revertRepo();
+  writeFileSync(path.join(repo, 'img.bin'), Buffer.from([0, 1, 2, 3]));
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'add a binary file');
+  assert.deepEqual(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), {
+    verified: true,
+    commit: reverted,
+    residue: new Map([['img.bin', []]]),
+    restores: new Map([['a.ts', [5, 30, 31]]]),
+  });
+});
+
 test('checkRevert verifies a pure revert: the head is the base with the named commit reverted, and has no residue', () => {
   const { repo, reverted, mergeBase } = revertRepo();
   const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
