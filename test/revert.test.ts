@@ -1,0 +1,366 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import type { ReviewedFinding } from '../src/review.ts';
+import {
+  checkRevert,
+  diffSections,
+  onResidue,
+  revertCandidates,
+  revertNote,
+  rollbackCharter,
+  rollbackName,
+  settleRestored,
+  sideLines,
+  type RevertCheck,
+} from '../src/revert.ts';
+
+const made: string[] = [];
+after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
+
+function temp(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+}
+
+// Real git repositories, because what matters is what git's revert and diff give. They are local folders: nothing
+// reaches the network.
+const home = temp('revert-home-');
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync(
+    'git',
+    [
+      '-C',
+      cwd,
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'core.autocrlf=false',
+      ...args,
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        ...(process.env['SystemRoot'] ? { SystemRoot: process.env['SystemRoot'] } : {}),
+        HOME: home,
+        USERPROFILE: home,
+        XDG_CONFIG_HOME: home,
+        GIT_CONFIG_NOSYSTEM: '1',
+      },
+    },
+  ).trim();
+}
+
+const lines = (count: number, label: string) => Array.from({ length: count }, (_, i) => `${label} ${i + 1}`);
+
+function commit(repo: string, files: Record<string, string[]>, message: string): string {
+  for (const [file, text] of Object.entries(files)) writeFileSync(path.join(repo, file), `${text.join('\n')}\n`);
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', message);
+  return git(repo, 'rev-parse', 'HEAD');
+}
+
+// main has a.ts and b.ts, then a commit that changes line 5 of a.ts and adds a line after its line 30, which the topic
+// branch reverts with git revert. Returns the repository on the topic branch, the reverted commit and the merge base.
+function revertRepo(): { repo: string; reverted: string; mergeBase: string } {
+  const repo = temp('revert-repo-');
+  git(repo, 'init', '-q', '-b', 'main');
+  commit(repo, { 'a.ts': lines(40, 'a'), 'b.ts': lines(20, 'b') }, 'main');
+  const changed = lines(40, 'a');
+  changed[4] = 'changed 5';
+  changed.splice(30, 0, 'added after 30');
+  const reverted = commit(repo, { 'a.ts': changed }, 'the change');
+  git(repo, 'checkout', '-q', '-b', 'topic');
+  git(repo, 'revert', '--no-edit', 'HEAD');
+  return { repo, reverted, mergeBase: reverted };
+}
+
+test('revertCandidates reads each full SHA a "This reverts commit" line names, once, and nothing else', () => {
+  const a = 'a'.repeat(40);
+  const b = 'b'.repeat(40);
+  const messages = [
+    'Revert "x"',
+    '',
+    `This reverts commit ${a}.`,
+    `This reverts commit ${b}, reversing`,
+    `changes made to ${'c'.repeat(40)}.`,
+    `This reverts commit ${a}.`,
+    `  This reverts commit ${'d'.repeat(40)}.`,
+    'This reverts commit abc1234.',
+    `this reverts commit ${'e'.repeat(40)}.`,
+  ].join('\n');
+  assert.deepEqual(revertCandidates(messages), [a, b]);
+  assert.deepEqual(revertCandidates('Revert "x"'), []);
+});
+
+test('diffSections reads each side of a diff with no context, and sideLines keys each side by its own path', () => {
+  const diff = [
+    'diff --git a/x.ts b/x.ts',
+    '--- a/x.ts',
+    '+++ b/x.ts',
+    '@@ -3 +3,2 @@',
+    '-old',
+    '+new',
+    '+new',
+    '@@ -9,2 +10,0 @@',
+    '-gone',
+    '-gone',
+    'diff --git a/gone.ts b/gone.ts',
+    'deleted file mode 100644',
+    '--- a/gone.ts',
+    '+++ /dev/null',
+    '@@ -1 +0,0 @@',
+    '-x',
+    'diff --git a/old.ts b/new.ts',
+    'similarity index 100%',
+    'rename from old.ts',
+    'rename to new.ts',
+    'diff --git a/img.png b/img.png',
+    'Binary files a/img.png and b/img.png differ',
+    '',
+  ].join('\n');
+  const sections = diffSections(diff)!;
+  assert.deepEqual(
+    [...sideLines(sections, 'new')],
+    [
+      ['x.ts', [3, 4, 10, 11]],
+      ['gone.ts', []],
+      ['new.ts', []],
+      ['img.png', []],
+    ],
+  );
+  assert.deepEqual(
+    [...sideLines(sections, 'old')],
+    [
+      ['x.ts', [3, 9, 10]],
+      ['gone.ts', [1]],
+      ['old.ts', []],
+      ['img.png', []],
+    ],
+  );
+  assert.equal(diffSections('diff --git "a/q\\tz" "b/q\\tz"\nBinary files differ\n'), undefined);
+  assert.deepEqual(diffSections(''), []);
+});
+
+test('checkRevert verifies a pure revert: the head is the base with the named commit reverted, and has no residue', () => {
+  const { repo, reverted, mergeBase } = revertRepo();
+  const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
+  assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map() });
+});
+
+test('checkRevert verifies a revert with an extra commit and a merge of the base, and keeps only the extra lines as residue', () => {
+  const { repo, reverted } = revertRepo();
+  const head = lines(20, 'b');
+  head[14] = 'extra 15';
+  commit(repo, { 'b.ts': head }, 'extra');
+  git(repo, 'checkout', '-q', 'main');
+  commit(repo, { 'c.ts': lines(3, 'c') }, 'main moves');
+  git(repo, 'checkout', '-q', 'topic');
+  git(repo, 'merge', '-q', '--no-edit', 'main');
+  const mergeBase = git(repo, 'merge-base', 'main', 'HEAD');
+  const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
+  assert.deepEqual(check, { verified: true, commit: reverted, residue: new Map([['b.ts', [15]]]) });
+});
+
+test('checkRevert is undefined when no commit message names a reverted commit, whatever the title says', () => {
+  const { repo, mergeBase } = revertRepo();
+  git(repo, 'commit', '-q', '--amend', '-m', 'Revert "the change"');
+  assert.equal(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), undefined);
+});
+
+test('checkRevert leaves a partial revert unverified: the head keeps or changes lines the revert restores', () => {
+  const { repo, reverted, mergeBase } = revertRepo();
+  const kept = lines(40, 'a');
+  kept.splice(30, 0, 'added after 30');
+  commit(repo, { 'a.ts': kept }, 'keep the added line');
+  const check = checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD'));
+  assert.deepEqual(check, {
+    verified: false,
+    commit: reverted,
+    reason: `the head changes lines that reverting ${reverted.slice(0, 7)} restores, as a partial revert does`,
+  });
+});
+
+test("checkRevert leaves a revert unverified when the named commit isn't on the base, can't be read, or there are two", () => {
+  const { repo, mergeBase } = revertRepo();
+  git(repo, 'checkout', '-q', '-b', 'side', 'main~1');
+  const side = commit(repo, { 'b.ts': lines(21, 'b') }, 'side');
+  git(repo, 'checkout', '-q', 'topic');
+  git(repo, 'commit', '-q', '--allow-empty', '-m', `Revert "side"\n\nThis reverts commit ${side}.`);
+  const head = git(repo, 'rev-parse', 'HEAD');
+  assert.match((checkRevert(repo, mergeBase, head) as { reason: string }).reason, /two|2 reverted commits/);
+  git(repo, 'reset', '-q', '--hard', 'HEAD~1');
+  git(repo, 'commit', '-q', '--amend', '-m', `Revert "side"\n\nThis reverts commit ${side}.`);
+  assert.deepEqual(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    commit: side,
+    reason: `${side.slice(0, 7)} isn't on the base branch at the merge base`,
+  });
+  const unknown = 'f'.repeat(40);
+  git(repo, 'commit', '-q', '--amend', '-m', `Revert "gone"\n\nThis reverts commit ${unknown}.`);
+  assert.deepEqual(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    commit: unknown,
+    reason: "fffffff can't be read in the checkout",
+  });
+});
+
+test('checkRevert leaves a revert that conflicts at the merge base unverified', () => {
+  const { repo, reverted } = revertRepo();
+  git(repo, 'checkout', '-q', 'main');
+  const again = lines(40, 'a');
+  again[4] = 'changed 5 again';
+  again.splice(30, 0, 'added after 30');
+  commit(repo, { 'a.ts': again }, 'main changes line 5 again');
+  git(repo, 'checkout', '-q', '-B', 'topic', 'main');
+  commit(repo, { 'a.ts': lines(40, 'a') }, `Revert "the change"\n\nThis reverts commit ${reverted}.`);
+  const mergeBase = git(repo, 'merge-base', 'main', 'HEAD');
+  assert.deepEqual(checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')), {
+    verified: false,
+    commit: reverted,
+    reason: `reverting ${reverted.slice(0, 7)} at the merge base conflicts`,
+  });
+});
+
+test('checkRevert leaves a revert of the first commit, or one that changes nothing, unverified', () => {
+  const { repo, mergeBase } = revertRepo();
+  const root = git(repo, 'rev-list', '--max-parents=0', 'HEAD');
+  git(repo, 'commit', '-q', '--amend', '-m', `Revert "main"\n\nThis reverts commit ${root}.`);
+  assert.match(
+    (checkRevert(repo, mergeBase, git(repo, 'rev-parse', 'HEAD')) as { reason: string }).reason,
+    /has no parent to revert to$/,
+  );
+  const empty = git(repo, 'commit-tree', '-p', mergeBase, '-m', 'empty', `${mergeBase}^{tree}`);
+  git(repo, 'update-ref', 'refs/heads/main', empty);
+  git(repo, 'reset', '-q', '--hard', empty);
+  git(repo, 'commit', '-q', '--allow-empty', '-m', `Revert "empty"\n\nThis reverts commit ${empty}.`);
+  assert.match(
+    (checkRevert(repo, empty, git(repo, 'rev-parse', 'HEAD')) as { reason: string }).reason,
+    /changes nothing$/,
+  );
+});
+
+const finding = (
+  file: string,
+  line: number,
+  reviewers = ['correctness'],
+  severity: ReviewedFinding['severity'] = 'should-fix',
+): ReviewedFinding => ({
+  id: 'F0',
+  severity,
+  file,
+  line,
+  title: `${file}:${line}`,
+  problem: 'p',
+  consequence: 'c',
+  fix: 'f',
+  evidence: 'e',
+  confidence: 0.9,
+  reviewers,
+});
+
+const verified: RevertCheck = {
+  verified: true,
+  commit: 'a'.repeat(40),
+  residue: new Map([
+    ['b.ts', [15]],
+    ['bin.png', []],
+  ]),
+};
+
+test('onResidue counts a place within snapDistance of a residue line, in a whole residue file, or an "also at" place', () => {
+  const residue = (verified as { residue: Map<string, number[]> }).residue;
+  assert.equal(onResidue(finding('b.ts', 18), residue), true);
+  assert.equal(onResidue(finding('b.ts', 19), residue), false);
+  assert.equal(onResidue(finding('bin.png', 1), residue), true);
+  assert.equal(onResidue(finding('a.ts', 5), residue), false);
+  assert.equal(onResidue({ ...finding('a.ts', 5), places: [{ file: 'b.ts', line: 14 }] }, residue), true);
+});
+
+test('settleRestored makes findings on restored code notes, keeps the residue and the rollback check, and eases the verdict', () => {
+  const out = settleRestored(
+    [
+      finding('a.ts', 5),
+      finding('b.ts', 15),
+      finding('a.ts', 31, [rollbackName], 'blocker'),
+      finding('a.ts', 9, ['tests'], 'blocker'),
+    ],
+    'request-changes',
+    'S.',
+    verified,
+  );
+  assert.deepEqual(
+    out.findings.map((f) => [f.id, f.title]),
+    [
+      ['F1', 'b.ts:15'],
+      ['F2', 'a.ts:31'],
+    ],
+  );
+  assert.deepEqual(
+    out.restored.map((f) => [f.id, f.title]),
+    [
+      ['B1', 'a.ts:5'],
+      ['B2', 'a.ts:9'],
+    ],
+  );
+  assert.equal(out.verdict, 'request-changes');
+  assert.equal(out.summary, 'S.');
+});
+
+test('settleRestored approves a pure revert whose findings are all on restored code, and says so in the summary', () => {
+  const pure: RevertCheck = { verified: true, commit: 'a'.repeat(40), residue: new Map() };
+  const out = settleRestored([finding('a.ts', 5)], 'comment', 'S.', pure);
+  assert.deepEqual(out.findings, []);
+  assert.deepEqual(
+    out.restored.map((f) => f.id),
+    ['B1'],
+  );
+  assert.equal(out.verdict, 'approve');
+  assert.equal(
+    out.summary,
+    'No finding blocks this revert of aaaaaaa; 1 finding on the code it brings back is listed as notes.',
+  );
+});
+
+test('settleRestored changes nothing without a verified revert', () => {
+  const findings = [finding('a.ts', 5)];
+  for (const revert of [undefined, { verified: false, reason: 'r' } as const]) {
+    const out = settleRestored(findings, 'comment', 'S.', revert);
+    assert.equal(out.findings, findings);
+    assert.deepEqual(out.restored, []);
+    assert.equal(out.verdict, 'comment');
+  }
+});
+
+test('revertNote keeps the residue files, and rollbackCharter names the commit and quotes the residue files', () => {
+  assert.deepEqual(revertNote(verified), { verified: true, commit: 'a'.repeat(40), residueFiles: ['b.ts', 'bin.png'] });
+  assert.deepEqual(revertNote({ verified: false, reason: 'r' }), { verified: false, reason: 'r' });
+  const charter = rollbackCharter('# rollback\n', verified as Extract<RevertCheck, { verified: true }>);
+  assert.equal(
+    charter,
+    `# rollback\n\nThis pull request reverts commit ${'a'.repeat(40)}, verified from git: its head is the base at the merge base with that commit reverted, apart from changes beyond the revert in 2 file(s): "b.ts", "bin.png".`,
+  );
+  const many = new Map(Array.from({ length: 22 }, (_, i) => [`f${i}.ts`, [1]] as [string, number[]]));
+  assert.match(
+    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: many }),
+    /"f19\.ts" and 2 more\.$/,
+  );
+  assert.match(
+    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: new Map() }),
+    /reverted, and nothing more\.$/,
+  );
+});
