@@ -521,15 +521,24 @@ test('revertNote keeps the residue files, and rollbackCharter names the commit a
     charter,
     `# rollback\n\nThis pull request reverts commit ${'a'.repeat(40)}, verified from git: its head is the base at the merge base with that commit reverted, apart from changes beyond the revert in 2 file(s): "b.ts", "bin.png".`,
   );
-  const many = new Map(Array.from({ length: 22 }, (_, i) => [`f${i}.ts`, [1]] as [string, number[]]));
-  assert.match(
-    rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: many, restores: new Map() }),
-    /"f19\.ts" and 2 more\.$/,
-  );
   assert.match(
     rollbackCharter('p', { verified: true, commit: 'a'.repeat(40), residue: new Map(), restores: new Map() }),
     /reverted, and nothing more\.$/,
   );
+});
+
+test('rollbackCharter names the first 20 residue files and counts the rest', () => {
+  const charter = (count: number) =>
+    rollbackCharter('p', {
+      verified: true,
+      commit: 'a'.repeat(40),
+      residue: new Map(Array.from({ length: count }, (_, i) => [`f${i}.ts`, [1]] as [string, number[]])),
+      restores: new Map(),
+    });
+  // Exactly 20 files are all named, with none counted; from 21 on, f19.ts, the 20th, is the last one named.
+  assert.match(charter(20), /in 20 file\(s\): "f0\.ts", .*, "f19\.ts"\.$/);
+  assert.match(charter(21), /in 21 file\(s\): "f0\.ts", .*, "f19\.ts" and 1 more\.$/);
+  assert.match(charter(22), /in 22 file\(s\): "f0\.ts", .*, "f19\.ts" and 2 more\.$/);
 });
 
 const noReads = async (): Promise<unknown> => {
