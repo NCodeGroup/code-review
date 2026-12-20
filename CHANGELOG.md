@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-19
+
+### Added
+
+- A pull request that only reverts a commit of the base branch is approved by its first review unless a rollback hazard or a finding on code the revert doesn't bring back blocks it. A `This reverts commit <sha>` line in its commit messages names the commit, and git verifies that the head is the base with that commit reverted, apart from changes that touch no line the revert restores. Findings on the lines the revert restores are listed as notes under "This revert brings back", not posted as threads, and a `rollback` reviewer checks for migrations, stored formats, versions and configuration the revert undoes, in the first review and in each re-review. Any other pull request that names a reverted commit gets a normal review, with a "Not reviewed as a revert" line that says why ([#312](https://github.com/NCodeGroup/code-review/issues/312), [ADR-1016](docs/decisions/1016-a-revert-verified-from-git-is-approved-unless-a-rollback-hazard-or-its-residue-blocks-it.md)).
+
+### Changed
+
+- `AGENTS.md` says that the list of what CI's release check counts is `shippedPaths` and `shippedChanges` in `tools/release-check.ts`, that a change to either updates `AGENTS.md`'s list and `README.md`'s Versions section in the same pull request, and that ADR-1012 keeps the list it was decided with ([#306](https://github.com/NCodeGroup/code-review/issues/306), [ADR-1012](docs/decisions/1012-a-pull-request-that-changes-what-consumers-run-must-add-its-release.md)).
+- The repository follows project-template v0.213.1: an issue whose work waits on an event no GitHub issue tracks opens with a `Waits on` callout, which `/triage-issues`, `/plan-issue`, `/decompose-issue` and `/run-issues-all-in` read ([project-template ADR-0914](docs/decisions/project-template/0914-an-issue-that-waits-on-an-event-no-issue-tracks-opens-with-a-waits-on-callout.md)); a public document such as `ROADMAP.md` links a private epic's public issues, never the epic ([project-template ADR-0916](docs/decisions/project-template/0916-a-public-roadmap-links-a-private-epics-public-issues-never-the-epic.md)); `/run-feedback` resolves a landing pull request's threads and turns auto-merge off and on once for one the merge queue never took; `/ship-plan` links a follow-up under its epic only when the epic names its work and links one that waits for the plan's merge as blocked; the plan format says when a later step breaks an earlier check and reads the written `PLAN.md` for an empty fenced block; `.template/Publish-Release.ps1` starts the publishing workflow on a re-run after its dispatch failed; `.template/Update-Project.ps1` prints a note when `.github/workflows/ci.yml` defines no `build-and-test` job; the code review checks out its base with its tags; and the decision records for the default-branch check the template's Stop the Line is moving to are added ([project-template ADR-0917](docs/decisions/project-template/0917-the-default-branch-check-reads-workflow-triggers-without-a-package.md), [ADR-0918](docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md), [ADR-0919](docs/decisions/project-template/0919-a-default-branch-check-that-cant-run-stops-the-line.md)).
+
 ## [1.9.1] - 2026-12-18
 
 ### Changed
@@ -382,7 +393,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The first release: a GitHub composite action that reviews a pull request with reviewers on the Claude Agent SDK and posts the findings as the "Code review" check run, a summary comment and inline threads.
 
-[unreleased]: https://github.com/NCodeGroup/code-review/compare/v1.9.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/code-review/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/NCodeGroup/code-review/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/NCodeGroup/code-review/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/NCodeGroup/code-review/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/NCodeGroup/code-review/compare/v1.7.0...v1.8.0

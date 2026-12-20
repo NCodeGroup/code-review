@@ -62,6 +62,6 @@ The fourth wins.
 
 - `tools/release-check.ts`
 - `.github/workflows/ci.yml`
-- [ADR-1006](1006-a-plan-that-reaches-consumers-releases-when-its-pull-request-merges.md)
-- [ADR-1012](1012-a-pull-request-that-changes-what-consumers-run-must-add-its-release.md)
+- [ADR-1006](1006-a-plan-that-reaches-consumers-releases-when-its-pull-request-merges.md): A plan that reaches consumers releases when its pull request merges
+- [ADR-1012](1012-a-pull-request-that-changes-what-consumers-run-must-add-its-release.md): A pull request that changes what consumers run must add its release
 - [project-template ADR-0081](project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)

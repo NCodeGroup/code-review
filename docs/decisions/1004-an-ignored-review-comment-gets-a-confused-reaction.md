@@ -47,7 +47,7 @@ token holds only the permission the reaction needs.
 
 - [#174](https://github.com/NCodeGroup/code-review/issues/174)
 - [#172](https://github.com/NCodeGroup/code-review/issues/172)
-- [ADR-1001](1001-a-review-command-is-the-comments-first-line.md)
+- [ADR-1001](1001-a-review-command-is-the-comments-first-line.md): A /review command is the comment's first line, and only a plain one can cancel a review
 - `src/command.ts` (`ignoredCommentId`)
 - `src/acknowledgement.ts` (`reactToIgnoredComment`)
 - `action.yml`

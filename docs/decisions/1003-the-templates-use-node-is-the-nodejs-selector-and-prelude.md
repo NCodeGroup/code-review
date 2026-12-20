@@ -35,6 +35,6 @@ keeps no selector of its own.
 ## References
 
 - [.template/Use-Node.ps1](../../.template/Use-Node.ps1)
-- [ADR-1002](1002-tools-use-node-is-the-nodejs-selector-and-prelude.md)
+- [ADR-1002](1002-tools-use-node-is-the-nodejs-selector-and-prelude.md): tools/Use-Node.ps1 is the Node.js selector and the prelude
 - [project-template ADR-0200](project-template/0200-nodejs-comes-from-nvs-and-a-node-version-file.md)
 - [NCodeGroup/project-template#307](https://github.com/NCodeGroup/project-template/issues/307)
