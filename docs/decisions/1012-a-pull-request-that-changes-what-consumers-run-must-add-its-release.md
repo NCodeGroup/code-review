@@ -64,5 +64,5 @@ The third wins.
 - `tools/release-check.ts`
 - `.github/workflows/ci.yml`
 - `.github/workflows/tag-release.yml`
-- [ADR-1006](1006-a-plan-that-reaches-consumers-releases-when-its-pull-request-merges.md)
+- [ADR-1006](1006-a-plan-that-reaches-consumers-releases-when-its-pull-request-merges.md): A plan that reaches consumers releases when its pull request merges
 - [#245](https://github.com/NCodeGroup/code-review/pull/245)
