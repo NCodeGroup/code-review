@@ -46,6 +46,6 @@ move to pnpm to an issue of its own.
 
 ## References
 
-- [ADR-0202](0202-nodejs-packages-are-installed-with-pnpm.md)
+- [ADR-0202](0202-nodejs-packages-are-installed-with-pnpm.md): Node.js packages are installed with pnpm
 - `copier.yml`: the `build_command` and `test_command` defaults
 - `.template/Update-Project.ps1`

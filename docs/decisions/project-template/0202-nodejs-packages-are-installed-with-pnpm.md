@@ -62,7 +62,7 @@ longer bundle Corepack.
 - `pnpm-workspace.yaml`
 - [pnpm settings](https://pnpm.io/settings)
 - [pnpm/action-setup](https://github.com/pnpm/action-setup)
-- [ADR-0008](0008-external-inputs-are-pinned-and-kept-current.md)
-- [ADR-0009](0009-new-dependency-versions-wait-a-cooldown.md)
-- [ADR-0062](0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)
-- [ADR-0200](0200-nodejs-comes-from-nvs-and-a-node-version-file.md)
+- [ADR-0008](0008-external-inputs-are-pinned-and-kept-current.md): External inputs are pinned exactly and kept current
+- [ADR-0009](0009-new-dependency-versions-wait-a-cooldown.md): A new dependency version waits three days before it is adopted
+- [ADR-0062](0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md): A project's dev container is set up as Copilot's runner is
+- [ADR-0200](0200-nodejs-comes-from-nvs-and-a-node-version-file.md): Node.js comes from nvs and a `.node-version` file
