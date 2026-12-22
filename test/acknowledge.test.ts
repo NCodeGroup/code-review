@@ -1142,19 +1142,25 @@ test('action.yml keeps the app key and every app token out of the review step', 
   assert.ok(reviewStep);
   assert.deepEqual(Object.keys(reviewStep.env).sort(), [
     'CODE_REVIEW_ANTHROPIC_API_KEY',
-    'CODE_REVIEW_BASE_PATH',
     'CODE_REVIEW_BEDROCK_KEY',
     'CODE_REVIEW_COPILOT_TOKEN',
-    'CODE_REVIEW_FEDERATION_RULE_ID',
-    'CODE_REVIEW_GITHUB_TOKEN',
-    'CODE_REVIEW_ORGANIZATION_ID',
-    'CODE_REVIEW_OUT',
-    'CODE_REVIEW_PR_PATH',
-    'CODE_REVIEW_REVIEW_FORKS',
-    'CODE_REVIEW_SERVICE_ACCOUNT_ID',
-    'CODE_REVIEW_WORKSPACE_ID',
+    'NCODE_REVIEW_ANTHROPIC_API_KEY',
+    'NCODE_REVIEW_BASE_PATH',
+    'NCODE_REVIEW_BEDROCK_API_KEY',
+    'NCODE_REVIEW_COPILOT_TOKEN',
+    'NCODE_REVIEW_FEDERATION_RULE_ID',
+    'NCODE_REVIEW_GITHUB_TOKEN',
+    'NCODE_REVIEW_ORGANIZATION_ID',
+    'NCODE_REVIEW_OUT',
+    'NCODE_REVIEW_PR_PATH',
+    'NCODE_REVIEW_REVIEW_FORKS',
+    'NCODE_REVIEW_SERVICE_ACCOUNT_ID',
+    'NCODE_REVIEW_WORKSPACE_ID',
   ]);
-  assert.equal(reviewStep.env['CODE_REVIEW_GITHUB_TOKEN'], '${{ inputs.github-token }}');
+  assert.equal(reviewStep.env['NCODE_REVIEW_GITHUB_TOKEN'], '${{ inputs.github-token }}');
+  for (const name of ['CODE_REVIEW_ANTHROPIC_API_KEY', 'CODE_REVIEW_BEDROCK_KEY', 'CODE_REVIEW_COPILOT_TOKEN']) {
+    assert.equal(reviewStep.env[name], "''");
+  }
   assert.doesNotMatch(reviewStep.text, /app-private-key|app-token|ack-token|steps\.ack/);
 });
 
@@ -1163,8 +1169,24 @@ test('action.yml gives the approve input to the publish step only', () => {
   const reviewStep = steps.find((s) => s.id === 'review');
   const publishStep = steps.find((s) => s.id === 'publish');
   assert.ok(reviewStep && publishStep);
-  assert.equal('CODE_REVIEW_APPROVE' in reviewStep.env, false);
-  assert.equal(publishStep.env['CODE_REVIEW_APPROVE'], '${{ inputs.approve }}');
+  assert.equal('NCODE_REVIEW_APPROVE' in reviewStep.env, false);
+  assert.equal(publishStep.env['NCODE_REVIEW_APPROVE'], '${{ inputs.approve }}');
+});
+
+test('action.yml prefers each credential input, then canonical and legacy environment values', () => {
+  const review = actionSteps().find((step) => step.id === 'review');
+  assert.ok(review);
+  for (const [input, canonical, legacy] of [
+    ['bedrock-api-key', 'NCODE_REVIEW_BEDROCK_API_KEY', 'CODE_REVIEW_BEDROCK_KEY'],
+    ['copilot-token', 'NCODE_REVIEW_COPILOT_TOKEN', 'CODE_REVIEW_COPILOT_TOKEN'],
+    ['anthropic-api-key', 'NCODE_REVIEW_ANTHROPIC_API_KEY', 'CODE_REVIEW_ANTHROPIC_API_KEY'],
+  ] as const) {
+    assert.equal(
+      review.env[canonical],
+      `\${{ github.event.action != 'closed' && (inputs.${input} || env.${canonical} || env.${legacy}) || '' }}`,
+    );
+    assert.equal(review.env[legacy], "''");
+  }
 });
 
 test('action.yml gives review-forks to the decide and review steps only', () => {
@@ -1174,7 +1196,7 @@ test('action.yml gives review-forks to the decide and review steps only', () => 
     holders.map((s) => s.id),
     ['ack-decide', 'review'],
   );
-  for (const step of holders) assert.equal(step.env['CODE_REVIEW_REVIEW_FORKS'], '${{ inputs.review-forks }}');
+  for (const step of holders) assert.equal(step.env['NCODE_REVIEW_REVIEW_FORKS'], '${{ inputs.review-forks }}');
 });
 
 test('action.yml gives the app key only to the token steps, and each token only to the steps that write to the pull request', () => {
@@ -1249,12 +1271,12 @@ test('action.yml acknowledges before setup-node and pnpm install, and never lets
   assert.equal(steps[index('ack-token')]?.with['skip-token-revoke'], 'true');
   const revoke = steps[index('ack-revoke')];
   assert.equal(revoke?.if, "always() && steps.ack-token.outcome == 'success'");
-  assert.deepEqual(Object.keys(revoke?.env ?? {}), ['CODE_REVIEW_APP_TOKEN']);
+  assert.deepEqual(Object.keys(revoke?.env ?? {}), ['NCODE_REVIEW_APP_TOKEN']);
   assert.ok(revoke?.text.includes('acknowledge.ts" revoke'));
-  assert.equal(steps[index('ack-decide')]?.env['CODE_REVIEW_GITHUB_TOKEN'], '${{ inputs.github-token }}');
+  assert.equal(steps[index('ack-decide')]?.env['NCODE_REVIEW_GITHUB_TOKEN'], '${{ inputs.github-token }}');
   assert.deepEqual(Object.keys(steps[index('ack-decide')]?.env ?? {}), [
-    'CODE_REVIEW_GITHUB_TOKEN',
-    'CODE_REVIEW_REVIEW_FORKS',
+    'NCODE_REVIEW_GITHUB_TOKEN',
+    'NCODE_REVIEW_REVIEW_FORKS',
   ]);
 });
 
@@ -1274,17 +1296,17 @@ test("action.yml mints the reaction's token with the pull requests permission al
     ['ack-ignored', 'ack-ignored-revoke'],
   );
   const react = byId('ack-ignored');
-  assert.deepEqual(Object.keys(react?.env ?? {}).sort(), ['CODE_REVIEW_APP_TOKEN', 'CODE_REVIEW_COMMENT_ID']);
+  assert.deepEqual(Object.keys(react?.env ?? {}).sort(), ['NCODE_REVIEW_APP_TOKEN', 'NCODE_REVIEW_COMMENT_ID']);
   assert.ok(react?.text.includes('acknowledge.ts" ignored'));
   const revoke = byId('ack-ignored-revoke');
   assert.equal(revoke?.if, "always() && steps.ack-ignored-token.outcome == 'success'");
-  assert.deepEqual(Object.keys(revoke?.env ?? {}), ['CODE_REVIEW_APP_TOKEN']);
+  assert.deepEqual(Object.keys(revoke?.env ?? {}), ['NCODE_REVIEW_APP_TOKEN']);
   // The review, publish and finish steps never see that token.
   for (const step of steps.slice(steps.findIndex((s) => s.id === 'setup-node')))
     assert.doesNotMatch(step.text, /ack-ignored/, step.name || step.id);
   const reviewEnv = Object.keys(byId('review')?.env ?? {});
-  assert.ok(!reviewEnv.includes('CODE_REVIEW_APP_TOKEN'));
-  assert.ok(!reviewEnv.includes('CODE_REVIEW_COMMENT_ID'));
+  assert.ok(!reviewEnv.includes('NCODE_REVIEW_APP_TOKEN'));
+  assert.ok(!reviewEnv.includes('NCODE_REVIEW_COMMENT_ID'));
 });
 
 test('action.yml restores no cache into the job that holds the model credentials', () => {
@@ -1317,8 +1339,8 @@ test('action.yml passes the check run on to the publish and finish steps, and fi
   const publish = steps.find((s) => s.id === 'publish');
   const finish = steps.find((s) => s.name === 'Finish the check run');
   for (const step of [publish, finish]) {
-    assert.equal(step?.env['CODE_REVIEW_CHECK_RUN_ID'], '${{ steps.ack.outputs.check-run-id }}');
-    assert.equal(step?.env['CODE_REVIEW_CHECK_RUN_SHA'], '${{ steps.ack.outputs.head-sha }}');
+    assert.equal(step?.env['NCODE_REVIEW_CHECK_RUN_ID'], '${{ steps.ack.outputs.check-run-id }}');
+    assert.equal(step?.env['NCODE_REVIEW_CHECK_RUN_SHA'], '${{ steps.ack.outputs.head-sha }}');
   }
   // The token is minted, after a failure too, for a review, a closed pull request's outcomes, a paused notice, an
   // explain answer or a teach reply to publish, a stop to report, or an acknowledged check run.
@@ -1346,11 +1368,11 @@ test('action.yml passes the check run on to the publish and finish steps, and fi
   assert.deepEqual(
     Object.fromEntries(Object.entries(finish?.env ?? {}).filter(([name]) => name.endsWith('_OUTCOME'))),
     {
-      CODE_REVIEW_SETUP_OUTCOME: '${{ steps.setup-node.outcome }}',
-      CODE_REVIEW_PNPM_OUTCOME: '${{ steps.setup-pnpm.outcome }}',
-      CODE_REVIEW_INSTALL_OUTCOME: '${{ steps.install.outcome }}',
-      CODE_REVIEW_REVIEW_OUTCOME: '${{ steps.review.outcome }}',
-      CODE_REVIEW_PUBLISH_OUTCOME: '${{ steps.publish.outcome }}',
+      NCODE_REVIEW_SETUP_OUTCOME: '${{ steps.setup-node.outcome }}',
+      NCODE_REVIEW_PNPM_OUTCOME: '${{ steps.setup-pnpm.outcome }}',
+      NCODE_REVIEW_INSTALL_OUTCOME: '${{ steps.install.outcome }}',
+      NCODE_REVIEW_REVIEW_OUTCOME: '${{ steps.review.outcome }}',
+      NCODE_REVIEW_PUBLISH_OUTCOME: '${{ steps.publish.outcome }}',
     },
   );
 });

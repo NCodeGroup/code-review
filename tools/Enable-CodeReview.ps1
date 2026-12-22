@@ -10,8 +10,8 @@
     The review uses two organization secrets, each visible only to the repositories that opted in:
 
       - NCODE_REVIEW_APP_PRIVATE_KEY, the NCode Review GitHub App's private key, read from -AppPrivateKeyPath.
-      - AWS_BEARER_TOKEN_BEDROCK, the Bedrock API key that pays for the review whenever Bedrock accepts it, read from the
-        environment variable of the same name, or prompted for without echoing it.
+      - NCODE_REVIEW_BEDROCK_API_KEY, the Bedrock API key, read from the environment variable of the same name or a
+        hidden prompt. AWS_BEARER_TOKEN_BEDROCK remains supported for existing workflows.
 
     For each repository in -Repo, it:
 
@@ -52,7 +52,7 @@
 
 .PARAMETER SkipBedrock
     Don't prompt for or set the Bedrock key, even when the organization doesn't have it yet. The repositories in -Repo
-    are still given access to the existing AWS_BEARER_TOKEN_BEDROCK secret.
+    are still given access to any existing Bedrock secrets.
 
 .EXAMPLE
     .\tools\Enable-CodeReview.ps1 -Repo identity-platform
@@ -82,6 +82,7 @@ $approverSlug = 'ncode-review-approver'
 $appKeySecret = 'NCODE_REVIEW_APP_PRIVATE_KEY'
 $approverKeySecret = 'NCODE_REVIEW_APPROVER_PRIVATE_KEY'
 $bedrockSecret = 'AWS_BEARER_TOKEN_BEDROCK'
+$canonicalBedrockSecret = 'NCODE_REVIEW_BEDROCK_API_KEY'
 $adminOrgHint = 'gh auth refresh -h github.com -s admin:org'
 
 function Invoke-Gh {
@@ -142,10 +143,11 @@ function Get-OrgSecret([string]$Name) {
 
 # Pipes the value to `gh secret set`, so it never appears on a command line. A secret limited to selected repositories
 # keeps its list, plus the repositories opted in now.
-function Set-OrgSecret([string]$Name, [string]$Value, [string[]]$Repos) {
+function Set-OrgSecret([string]$Name, [string]$Value, [string[]]$Repos, [string]$DefaultVisibility = 'selected') {
     $current = Get-OrgSecret $Name
     $visibility = @('--visibility', 'selected', '--repos', (($Repos | Sort-Object -Unique) -join ','))
     if ($current -and $current.Visibility -ne 'selected') { $visibility = @('--visibility', $current.Visibility) }
+    elseif (-not $current -and $DefaultVisibility -ne 'selected') { $visibility = @('--visibility', $DefaultVisibility) }
     if ($PSCmdlet.ShouldProcess("$Org organization secret $Name", 'Set the value')) {
         $Value | gh secret set $Name --org $Org @visibility
         if ($LASTEXITCODE) { throw "Couldn't set ${Name}: gh secret set $Name --org $Org exited with code $LASTEXITCODE. If it's a 403, the token needs the admin:org scope: $adminOrgHint" }
@@ -214,7 +216,7 @@ foreach ($info in $repoInfos) {
 
     # Environment secrets would hide the organization secrets.
     $shadowing = @(gh secret list --env $environment --repo $full --json name --jq '.[].name' 2>$null) |
-        Where-Object { $_ -in $appKeySecret, $bedrockSecret }
+        Where-Object { $_ -in $appKeySecret, $bedrockSecret, $canonicalBedrockSecret }
     foreach ($name in $shadowing) {
         if ($PSCmdlet.ShouldProcess("$full environment $environment", "Delete the environment secret $name")) {
             Invoke-Gh secret delete $name --env $environment --repo $full
@@ -224,8 +226,19 @@ foreach ($info in $repoInfos) {
 }
 
 $optedIn = @($repoInfos | ForEach-Object full_name)
+$legacyBedrock = Get-OrgSecret $bedrockSecret
+$canonicalBedrock = Get-OrgSecret $canonicalBedrockSecret
+$bedrockValue = $null
+if (-not $SkipBedrock -and ($UpdateBedrockKey -or (-not $legacyBedrock -and -not $canonicalBedrock))) {
+    $bedrockValue = if ($env:NCODE_REVIEW_BEDROCK_API_KEY) { $env:NCODE_REVIEW_BEDROCK_API_KEY } else { $env:AWS_BEARER_TOKEN_BEDROCK }
+    if (-not $bedrockValue) {
+        $secure = Read-Host 'Bedrock API key (input hidden; leave empty to skip)' -AsSecureString
+        $bedrockValue = [Net.NetworkCredential]::new('', $secure).Password
+    }
+    if ($bedrockValue -and $bedrockValue -notmatch '^ABSK[A-Za-z0-9+/=]+$') { throw "That doesn't look like a Bedrock API key (they start with ABSK)." }
+}
 
-foreach ($name in $appKeySecret, $bedrockSecret) {
+foreach ($name in $appKeySecret, $canonicalBedrockSecret, $bedrockSecret) {
     $current = Get-OrgSecret $name
     $repos = @(if ($current) { $current.Repos }) + $optedIn
 
@@ -238,25 +251,19 @@ foreach ($name in $appKeySecret, $bedrockSecret) {
     elseif ($name -eq $appKeySecret -and -not $current) {
         throw "$Org has no $appKeySecret yet. Pass -AppPrivateKeyPath with the app's .pem file."
     }
-    elseif ($name -eq $bedrockSecret -and $SkipBedrock -and -not $current) {
-        "Skipped ${bedrockSecret}: $Org doesn't have it yet, and -SkipBedrock doesn't set it."
-        continue
-    }
-    elseif ($name -eq $bedrockSecret -and -not $SkipBedrock -and ($UpdateBedrockKey -or -not $current)) {
-        $value = $env:AWS_BEARER_TOKEN_BEDROCK
-        if (-not $value) {
-            $secure = Read-Host 'Bedrock API key (input hidden; leave empty to skip)' -AsSecureString
-            $value = [Net.NetworkCredential]::new('', $secure).Password
+    elseif ($name -ne $appKeySecret -and $bedrockValue -and ($name -eq $canonicalBedrockSecret -or $legacyBedrock -or -not $canonicalBedrock)) {
+        $value = $bedrockValue
+        if ($name -eq $canonicalBedrockSecret -and -not $current -and $legacyBedrock) {
+            $repos += $legacyBedrock.Repos
         }
-        if (-not $value) { "Skipped $bedrockSecret."; continue }
-        if ($value -notmatch '^ABSK[A-Za-z0-9+/=]+$') { throw "That doesn't look like a Bedrock API key (they start with ABSK)." }
     }
 
     if ($value) {
-        Set-OrgSecret $name $value $repos
+        $defaultVisibility = if ($name -eq $canonicalBedrockSecret -and $legacyBedrock) { $legacyBedrock.Visibility } else { 'selected' }
+        Set-OrgSecret $name $value $repos $defaultVisibility
         "Set the organization secret $name."
     }
-    elseif ($current.Visibility -eq 'selected') {
+    elseif ($current -and $current.Visibility -eq 'selected') {
         foreach ($info in $repoInfos | Where-Object { $current.Repos -notcontains $_.full_name }) {
             if ($PSCmdlet.ShouldProcess("$Org organization secret $name", "Give $($info.full_name) access")) {
                 try { Invoke-Gh api -X PUT "orgs/$Org/actions/secrets/$name/repositories/$($info.id)" --silent }
@@ -264,6 +271,9 @@ foreach ($name in $appKeySecret, $bedrockSecret) {
                 "Gave $($info.full_name) access to $name."
             }
         }
+    }
+    elseif (-not $current -and $name -ne $appKeySecret) {
+        "Skipped ${name}: $Org doesn't have it yet."
     }
 }
 

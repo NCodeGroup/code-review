@@ -3,6 +3,8 @@
 
 // Models, prices and limits for the baseline setup: Haiku specialists, Opus selection and synthesis.
 
+import { envValue } from './env.ts';
+
 export type Provider = 'anthropic' | 'bedrock' | 'copilot';
 export type ModelTier = 'haiku' | 'sonnet' | 'opus';
 
@@ -43,7 +45,7 @@ export const deepReviewerTiers: Record<string, ModelTier> = { correctness: 'opus
 export const lightReviewerTiers: Record<string, ModelTier> = { hygiene: 'haiku' };
 
 export function reviewerTiers(
-  override = process.env['CODE_REVIEW_TIERS'] ?? '',
+  override = envValue('CODE_REVIEW_TIERS') ?? '',
   repository: Record<string, ModelTier> = {},
   depth: Record<string, ModelTier> = {},
 ): Record<string, ModelTier> {
@@ -60,7 +62,7 @@ export function reviewerTiers(
 
 // Synthesis runs on Opus; the override is for measuring it on another model (issue #135).
 export function synthesisTier(
-  override = process.env['CODE_REVIEW_TIERS'] ?? '',
+  override = envValue('CODE_REVIEW_TIERS') ?? '',
   warn: (message: string) => void = () => {},
 ): ModelTier {
   let synthesis: ModelTier = 'opus';
@@ -82,7 +84,7 @@ export const effortLevels = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // CODE_REVIEW_SYNTHESIS_EFFORT sets the synthesis call's reasoning effort, to measure it (issue #135). Unset sends
 // none; any other value warns and is ignored.
 export function synthesisEffort(
-  value = process.env['CODE_REVIEW_SYNTHESIS_EFFORT'] ?? '',
+  value = envValue('CODE_REVIEW_SYNTHESIS_EFFORT') ?? '',
   warn: (message: string) => void = () => {},
 ): (typeof effortLevels)[number] | undefined {
   const level = value.trim();
@@ -117,7 +119,7 @@ export const runCeilingPerPart = 4;
 
 export function runCeiling(
   parts: number,
-  override = process.env['CODE_REVIEW_MAX_RUN_USD'] ?? '',
+  override = envValue('CODE_REVIEW_MAX_RUN_USD') ?? '',
   warn: (message: string) => void = () => {},
 ): number {
   const fallback = runCeilingBase + runCeilingPerPart * Math.max(1, parts);
@@ -142,7 +144,7 @@ export const verificationConcurrency = 6;
 
 // Verification is on unless CODE_REVIEW_VERIFICATION=off; the README's Evals section has the evidence (issue #41).
 export function verificationOn(
-  value = process.env['CODE_REVIEW_VERIFICATION'] ?? '',
+  value = envValue('CODE_REVIEW_VERIFICATION') ?? '',
   warn: (message: string) => void = () => {},
 ): boolean {
   const setting = value.trim().toLowerCase();
@@ -157,13 +159,13 @@ export function verificationOn(
 // CODE_REVIEW_RULE_CHECKS=off turns them off, for evals.
 export const rulesPerCheck = 12;
 
-export function ruleChecksOn(value = process.env['CODE_REVIEW_RULE_CHECKS'] ?? ''): boolean {
+export function ruleChecksOn(value = envValue('CODE_REVIEW_RULE_CHECKS') ?? ''): boolean {
   return value !== 'off';
 }
 
 // Shadow reviewers run but post nothing: a charter marked shadow: true in its frontmatter, and, for an experiment, the
 // reviewers CODE_REVIEW_SHADOW names, comma-separated, such as "performance,rule-check".
-export function shadowOverride(value = process.env['CODE_REVIEW_SHADOW'] ?? ''): Set<string> {
+export function shadowOverride(value = envValue('CODE_REVIEW_SHADOW') ?? ''): Set<string> {
   return new Set(
     value
       .split(',')
@@ -174,7 +176,7 @@ export function shadowOverride(value = process.env['CODE_REVIEW_SHADOW'] ?? ''):
 
 // The share of reviews, from 0 (the default: none) to 1 (all), on which each prompts/<name>.shadow.md runs alongside
 // its live prompt. CODE_REVIEW_SHADOW_RATE sets it; anything that isn't a number in that range counts as 0.
-export function shadowPromptRate(value = process.env['CODE_REVIEW_SHADOW_RATE'] ?? ''): number {
+export function shadowPromptRate(value = envValue('CODE_REVIEW_SHADOW_RATE') ?? ''): number {
   const rate = Number(value.trim() || '0');
   return Number.isFinite(rate) && rate >= 0 && rate <= 1 ? rate : 0;
 }

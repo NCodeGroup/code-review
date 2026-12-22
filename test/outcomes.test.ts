@@ -1101,7 +1101,7 @@ test('the caller triggers on closed, and the action gives a closed run no model 
   const caller = readme.slice(callerStart, readme.indexOf('\n```', callerStart));
   assertOutcomesJob(caller, 'README');
   const action = readFileSync(new URL('../action.yml', import.meta.url), 'utf8');
-  for (const name of ['CODE_REVIEW_BEDROCK_KEY', 'CODE_REVIEW_ANTHROPIC_API_KEY', 'CODE_REVIEW_COPILOT_TOKEN']) {
+  for (const name of ['NCODE_REVIEW_BEDROCK_API_KEY', 'NCODE_REVIEW_ANTHROPIC_API_KEY', 'NCODE_REVIEW_COPILOT_TOKEN']) {
     assert.match(action, new RegExp(`${name}: \\$\\{\\{ github\\.event\\.action != 'closed' && .* \\|\\| '' \\}\\}`));
   }
 });

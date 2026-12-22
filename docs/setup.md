@@ -82,7 +82,7 @@ Do these once, in order.
 - **Do:**
   - Generate a long-term Bedrock API key (it starts with `ABSK`) that can call the global inference profiles `global.anthropic.claude-haiku-5-5`, `global.anthropic.claude-sonnet-5-5` and `global.anthropic.claude-opus-5-5` in `us-west-2`.
   - Generate the NCode Review app's private key (3.1).
-  - Run `.\tools\Enable-CodeReview.ps1 -AppPrivateKeyPath <path to the NCode Review .pem> -WhatIf`, then without `-WhatIf`. It stores `NCODE_REVIEW_APP_PRIVATE_KEY` and, when the organization has none yet, `AWS_BEARER_TOKEN_BEDROCK`, read from the environment variable of that name or a hidden prompt, as organization secrets visible only to the repositories that opted in, passing each value on standard input.
+  - Run `.\tools\Enable-CodeReview.ps1 -AppPrivateKeyPath <path to the NCode Review .pem> -WhatIf`, then without `-WhatIf`. It stores `NCODE_REVIEW_APP_PRIVATE_KEY` and, when the organization has no Bedrock secret yet, `NCODE_REVIEW_BEDROCK_API_KEY` and its legacy alias, read from the canonical environment variable or a hidden prompt, as organization secrets. It passes values on standard input. Existing legacy-only installations keep working; a key rotation also creates the canonical secret and updates the legacy secret.
   - Then delete the `.pem` (3.1).
 - **Check:** `gh secret list --org NCodeGroup` lists both secrets; `/wif-test` (1.4) also makes a one-token Haiku call on Bedrock with the key and passes.
 - **Goes wrong:**

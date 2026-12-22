@@ -16,6 +16,7 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { acknowledgedFrom, publishCheck } from './checks.ts';
+import { envValue } from './env.ts';
 import { assertNoSecrets } from './outputs.ts';
 import { approvalFor, approvalLine, approveOn } from './approval.ts';
 import {
@@ -60,8 +61,8 @@ function readPaused(outDir: string): Paused | undefined {
 }
 
 async function main(): Promise<void> {
-  const token = process.env['CODE_REVIEW_APP_TOKEN'];
-  const outDir = process.env['CODE_REVIEW_OUT'];
+  const token = envValue('CODE_REVIEW_APP_TOKEN');
+  const outDir = envValue('CODE_REVIEW_OUT');
   if (!token || !outDir) throw new Error('CODE_REVIEW_APP_TOKEN and CODE_REVIEW_OUT must be set.');
   const api = githubApi(token);
   // The approver's token is minted only for a run that approves. Its API submits the approval, and its token is a secret
@@ -84,7 +85,7 @@ async function main(): Promise<void> {
   }
   // A `/review teach` run opens a guidance issue with the issues token, which is empty when the app couldn't get issues
   // write on the issue's repository, and replies with the app's token.
-  const issuesToken = process.env['CODE_REVIEW_ISSUES_TOKEN'];
+  const issuesToken = envValue('CODE_REVIEW_ISSUES_TOKEN');
   const issuesApi = issuesToken ? githubApi(issuesToken) : undefined;
   const replyUrl = await publishTeaching(outDir, api, issuesApi, [token, ...(issuesToken ? [issuesToken] : [])]);
   if (replyUrl !== undefined) {
@@ -98,10 +99,7 @@ async function main(): Promise<void> {
     return;
   }
   const read = JSON.parse(readFileSync(path.join(outDir, 'results.json'), 'utf8')) as Results;
-  const acknowledged = acknowledgedFrom(
-    process.env['CODE_REVIEW_CHECK_RUN_ID'],
-    process.env['CODE_REVIEW_CHECK_RUN_SHA'],
-  );
+  const acknowledged = acknowledgedFrom(envValue('CODE_REVIEW_CHECK_RUN_ID'), envValue('CODE_REVIEW_CHECK_RUN_SHA'));
 
   // The bot's earlier threads, to tell which ones the maintainer dismissed and to resolve or answer them.
   const threads = await readReviewThreads(read.repository, read.pullRequest, token);
@@ -130,7 +128,7 @@ async function main(): Promise<void> {
       )
     : read;
 
-  const approving = approveOn(process.env['CODE_REVIEW_APPROVE']);
+  const approving = approveOn(envValue('CODE_REVIEW_APPROVE'));
   const approval = approvalFor(results, {
     ...(threads ? { threads } : {}),
     dismissed: new Set(dismissed.map((d) => d.thread.id)),

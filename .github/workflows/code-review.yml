@@ -104,7 +104,7 @@ jobs:
         uses: NCodeGroup/code-review@dcf3d8f1deab5224bfee676f009563e61622f784 # v1.10.0
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
-          bedrock-api-key: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
           # A review that leaves no blocker or should-fix finding open approves the pull request.
           approve: true
           # The NCode Review Approver submits the approval, so it meets the ruleset's required approval; the key is a

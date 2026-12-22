@@ -57,12 +57,16 @@ type Call = { args: string[]; stdin: boolean };
 const org = 'NCodeGroup';
 const appKey = 'NCODE_REVIEW_APP_PRIVATE_KEY';
 const bedrock = 'AWS_BEARER_TOKEN_BEDROCK';
+const canonicalBedrock = 'NCODE_REVIEW_BEDROCK_API_KEY';
 const approverKey = 'NCODE_REVIEW_APPROVER_PRIVATE_KEY';
 
 // An organization with the app installed on all repositories, the repositories alpha (id 101) and beta (id 102), and
 // the app key limited to code-review. The Bedrock key is limited to code-review, visible to all repositories, or
 // missing (gh answers 404).
-function scenario(bedrockKey: 'selected' | 'all' | 'missing' = 'selected'): Answer[] {
+function scenario(
+  bedrockKey: 'selected' | 'all' | 'missing' = 'selected',
+  canonicalKey: 'selected' | 'all' | 'missing' = 'missing',
+): Answer[] {
   const secret = (name: string, visibility = 'selected'): Answer[] => [
     { match: `^api orgs/${org}/actions/secrets/${name}/repositories\\?`, stdout: `${org}/code-review` },
     { match: `^api orgs/${org}/actions/secrets/${name}$`, stdout: JSON.stringify({ name, visibility }) },
@@ -87,16 +91,23 @@ function scenario(bedrockKey: 'selected' | 'all' | 'missing' = 'selected'): Answ
     },
     { match: '^api repos/[^ ]+$', exit: 1 },
     ...secret(appKey),
-    ...(bedrockKey === 'missing'
-      ? [
-          {
-            match: `^api orgs/${org}/actions/secrets/${bedrock}$`,
-            stdout: '{"message":"Not Found","status":"404"}',
-            stderr: 'gh: Not Found (HTTP 404)',
-            exit: 1,
-          },
-        ]
-      : secret(bedrock, bedrockKey)),
+    ...(
+      [
+        [bedrock, bedrockKey],
+        [canonicalBedrock, canonicalKey],
+      ] as const
+    ).flatMap(([name, visibility]) =>
+      visibility === 'missing'
+        ? [
+            {
+              match: `^api orgs/${org}/actions/secrets/${name}$`,
+              stdout: '{"message":"Not Found","status":"404"}',
+              stderr: 'gh: Not Found (HTTP 404)',
+              exit: 1,
+            },
+          ]
+        : secret(name, visibility),
+    ),
   ];
 }
 
@@ -109,6 +120,7 @@ function tempDir(): string {
 async function run(
   args: string[],
   answers: Answer[],
+  extraEnv: NodeJS.ProcessEnv = {},
 ): Promise<{ status: number | null; output: string; calls: Call[] }> {
   assert.ok(pwsh, 'pwsh is not installed, and CI needs it to test tools/Enable-CodeReview.ps1');
   // The same path, kept in a const so the assertion's narrowing to string holds inside the Promise callback below.
@@ -121,8 +133,10 @@ async function run(
   // Only the stand-in on PATH, and no Bedrock key in the environment, so the script can't reach the real gh or a real key.
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (!/^(path|aws_bearer_token_bedrock|gh_token|github_token)$/i.test(key)) env[key] = value;
+    if (!/^(path|aws_bearer_token_bedrock|ncode_review_bedrock_api_key|gh_token|github_token)$/i.test(key))
+      env[key] = value;
   }
+  Object.assign(env, extraEnv);
   env['PATH'] = dir;
   env['FAKE_GH_LOG'] = log;
   env['FAKE_GH_SCENARIO'] = scenarioPath;
@@ -172,6 +186,47 @@ describe('tools/Enable-CodeReview.ps1', { concurrency: true }, () => {
     assert.ok(lines.includes(grant(appKey, 101)), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('secret set')), lines.join('\n'));
     assert.match(output, /Gave NCodeGroup\/alpha access to AWS_BEARER_TOKEN_BEDROCK\./);
+  });
+
+  test('grants access to both existing Bedrock names without replacing either value', { skip }, async () => {
+    const { status, output, calls } = await run(['-Repo', 'alpha', '-SkipBedrock'], scenario('selected', 'selected'));
+    assert.equal(status, 0, output);
+    const lines = joined(calls);
+    assert.ok(lines.includes(grant(bedrock, 101)), lines.join('\n'));
+    assert.ok(lines.includes(grant(canonicalBedrock, 101)), lines.join('\n'));
+    assert.ok(!lines.some((line) => line.startsWith('secret set')), lines.join('\n'));
+  });
+
+  test('a legacy-only organization is not prompted to recreate its unreadable secret', { skip }, async () => {
+    const { status, output, calls } = await run(['-Repo', 'alpha'], scenario());
+    assert.equal(status, 0, output);
+    const lines = joined(calls);
+    assert.ok(lines.includes(grant(bedrock, 101)), lines.join('\n'));
+    assert.ok(!lines.some((line) => line.startsWith('secret set')), lines.join('\n'));
+  });
+
+  test('rotation creates the canonical secret with legacy access and updates the legacy secret', { skip }, async () => {
+    const { status, output, calls } = await run(['-Repo', 'alpha', '-UpdateBedrockKey'], scenario(), {
+      NCODE_REVIEW_BEDROCK_API_KEY: 'ABSKtestKey',
+    });
+    assert.equal(status, 0, output);
+    const lines = joined(calls);
+    for (const name of [canonicalBedrock, bedrock]) {
+      const call = calls.find((item) => item.args.slice(0, 3).join(' ') === `secret set ${name}`);
+      assert.ok(call?.stdin, lines.join('\n'));
+      assert.ok(call.args.includes(`${org}/alpha,${org}/code-review`), lines.join('\n'));
+    }
+    assert.doesNotMatch(output, /ABSKtestKey/);
+  });
+
+  test('rotation preserves legacy all-repository visibility when creating the canonical secret', { skip }, async () => {
+    const { status, output, calls } = await run(['-UpdateBedrockKey'], scenario('all'), {
+      NCODE_REVIEW_BEDROCK_API_KEY: 'ABSKtestKey',
+    });
+    assert.equal(status, 0, output);
+    const lines = joined(calls);
+    assert.ok(lines.includes(`secret set ${canonicalBedrock} --org ${org} --visibility all`), lines.join('\n'));
+    assert.ok(lines.includes(`secret set ${bedrock} --org ${org} --visibility all`), lines.join('\n'));
   });
 
   test('-SkipBedrock skips the Bedrock key, without prompting, when the organization has none', { skip }, async () => {

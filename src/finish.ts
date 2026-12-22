@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { acknowledgedFrom, finishCheck, finishStatus, stepOutcomesFrom } from './checks.ts';
+import { envValue } from './env.ts';
 import { githubApi, runUrl } from './github.ts';
 import { writeFailure, writeLog } from './log.ts';
 
@@ -22,15 +23,12 @@ function readStatusFile(outDir: string): string | undefined {
 }
 
 async function main(): Promise<void> {
-  const token = process.env['CODE_REVIEW_APP_TOKEN'];
-  const outDir = process.env['CODE_REVIEW_OUT'];
+  const token = envValue('CODE_REVIEW_APP_TOKEN');
+  const outDir = envValue('CODE_REVIEW_OUT');
   const repository = process.env['GITHUB_REPOSITORY'];
   if (!token || !outDir || !repository)
     throw new Error('CODE_REVIEW_APP_TOKEN, CODE_REVIEW_OUT and GITHUB_REPOSITORY must be set.');
-  const acknowledged = acknowledgedFrom(
-    process.env['CODE_REVIEW_CHECK_RUN_ID'],
-    process.env['CODE_REVIEW_CHECK_RUN_SHA'],
-  );
+  const acknowledged = acknowledgedFrom(envValue('CODE_REVIEW_CHECK_RUN_ID'), envValue('CODE_REVIEW_CHECK_RUN_SHA'));
   const status = finishStatus(readStatusFile(outDir), stepOutcomesFrom(process.env), { token, url: runUrl() });
   if (await finishCheck(githubApi(token), repository, acknowledged, status))
     writeLog(`Completed the check run: ${status.title}`);

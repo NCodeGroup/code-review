@@ -17,18 +17,18 @@ on:
           - re-review
           - declined
       verification:
-        description: CODE_REVIEW_VERIFICATION (on by default, as in production)
+        description: NCODE_REVIEW_VERIFICATION (on by default, as in production)
         type: choice
         default: 'on'
         options:
           - 'off'
           - 'on'
       tiers:
-        description: CODE_REVIEW_TIERS, such as synthesis=sonnet
+        description: NCODE_REVIEW_TIERS, such as synthesis=sonnet
         type: string
         default: ''
       synthesis-effort:
-        description: CODE_REVIEW_SYNTHESIS_EFFORT (low, medium, high, xhigh or max)
+        description: NCODE_REVIEW_SYNTHESIS_EFFORT (low, medium, high, xhigh or max)
         type: string
         default: ''
       runs:
@@ -79,14 +79,14 @@ jobs:
       # Each input reaches the shell through the environment, quoted, never through the script text.
       - name: Run the eval
         env:
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          NCODE_REVIEW_BEDROCK_API_KEY: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
           GH_TOKEN: ${{ github.token }}
           SUBSET: ${{ inputs.subset }}
           RUNS: ${{ inputs.runs }}
           MAX_COST: ${{ inputs.max-cost }}
-          CODE_REVIEW_VERIFICATION: ${{ inputs.verification }}
-          CODE_REVIEW_TIERS: ${{ inputs.tiers }}
-          CODE_REVIEW_SYNTHESIS_EFFORT: ${{ inputs.synthesis-effort }}
+          NCODE_REVIEW_VERIFICATION: ${{ inputs.verification }}
+          NCODE_REVIEW_TIERS: ${{ inputs.tiers }}
+          NCODE_REVIEW_SYNTHESIS_EFFORT: ${{ inputs.synthesis-effort }}
           RUN_ID: ${{ github.run_id }}
         run: |
           for i in $(seq 1 "$RUNS"); do
@@ -107,7 +107,7 @@ jobs:
         id: scan
         if: ${{ !cancelled() }}
         env:
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          NCODE_REVIEW_BEDROCK_API_KEY: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
           GH_TOKEN: ${{ github.token }}
         run: node evals/smoke.ts scan evals/out
 

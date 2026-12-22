@@ -13,7 +13,7 @@ The billing and credential boundaries differ between providers.
 
 ## Decision
 
-`CODE_REVIEW_PROVIDER` selects `auto`, `bedrock`, `anthropic` or `copilot`. `auto` remains the default and keeps
+`NCODE_REVIEW_PROVIDER` selects `auto`, `bedrock`, `anthropic` or `copilot`. `auto` remains the default and keeps
 ADR-1015's Bedrock-first behavior. An explicit provider does not switch to a different provider when it fails.
 Credentials come from action inputs or their corresponding environment variables.
 
@@ -38,5 +38,5 @@ The second option preserves existing behavior while letting callers choose how r
 
 ## References
 
-- [ADR-1015](1015-bedrock-is-the-primary-provider-when-its-key-works.md)
+- [ADR-1015](1015-bedrock-is-the-primary-provider-when-its-key-works.md): Bedrock-first provider selection
 - `src/provider.ts`, `src/copilot.ts`, `action.yml`

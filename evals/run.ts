@@ -3,7 +3,7 @@
 
 // Replays the eval cases through the review pipeline and scores them: each expected concern must be raised, and no
 // must-not-flag concern may be. A re-review case, one with a last reviewed head, also may post nothing below should-fix
-// or off the lines changed since that head. Runs locally on Bedrock with AWS_BEARER_TOKEN_BEDROCK.
+// or off the lines changed since that head. Runs locally on Bedrock with NCODE_REVIEW_BEDROCK_API_KEY.
 //
 //   node evals/run.ts [--only id,id | --subset smoke] [--tiers "conventions=haiku"] [--shadow performance] [--label name]
 //                     [--guidance full] [--precision off] [--max-cost 8]
@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { runAgent, totalCost, type AgentRun, type CallRecord } from '../src/agent.ts';
 import { writerAssociations } from '../src/command.ts';
 import { verificationOn } from '../src/config.ts';
+import { envValue } from '../src/env.ts';
 import { closedIssues, readPullRequest, splitDiff, type PullRequest } from '../src/gather.ts';
 import { githubReader } from '../src/github.ts';
 import { startProxy } from '../src/proxy.ts';
@@ -366,10 +367,10 @@ export function writeRunOutput(dir: string, label: string, output: EvalOutput, c
 async function main(): Promise<void> {
   const maxCost = maxCostFrom(process.argv);
   const precisionOn = parsePrecision(arg('precision'));
-  const key = process.env['CODE_REVIEW_BEDROCK_KEY'] ?? process.env['AWS_BEARER_TOKEN_BEDROCK'];
-  if (!key) throw new Error('Set AWS_BEARER_TOKEN_BEDROCK to run the evals on Bedrock.');
-  if (arg('tiers')) process.env['CODE_REVIEW_TIERS'] = arg('tiers');
-  if (arg('shadow')) process.env['CODE_REVIEW_SHADOW'] = arg('shadow');
+  const key = envValue('CODE_REVIEW_BEDROCK_KEY') ?? process.env['AWS_BEARER_TOKEN_BEDROCK'];
+  if (!key) throw new Error('Set NCODE_REVIEW_BEDROCK_API_KEY to run the evals on Bedrock.');
+  if (arg('tiers')) process.env['NCODE_REVIEW_TIERS'] = arg('tiers');
+  if (arg('shadow')) process.env['NCODE_REVIEW_SHADOW'] = arg('shadow');
   const cases = selectCases(
     JSON.parse(readFileSync(path.join(root, 'evals', 'cases.json'), 'utf8')) as EvalCase[],
     arg('only'),
@@ -587,7 +588,7 @@ async function main(): Promise<void> {
   const cap = capOutcome(maxCost, capped, cases.length, label);
   const summary = {
     label,
-    tiers: process.env['CODE_REVIEW_TIERS'] ?? '',
+    tiers: envValue('CODE_REVIEW_TIERS') ?? '',
     verification: verificationOn() ? 'on' : 'off',
     expected,
     caught,

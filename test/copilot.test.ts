@@ -24,7 +24,7 @@ test('explicit provider selection never silently switches to another provider', 
   await assert.rejects(chooseProvider(credentials, fetchFn, 'anthropic'), /Anthropic returned HTTP 403/);
   assert.equal(calls.length, 2);
   await assert.rejects(chooseProvider({}, fetchFn, 'copilot'), /CODE_REVIEW_COPILOT_TOKEN/);
-  await assert.rejects(chooseProvider({}, fetchFn, 'bedrock'), /CODE_REVIEW_BEDROCK_KEY/);
+  await assert.rejects(chooseProvider({}, fetchFn, 'bedrock'), /NCODE_REVIEW_BEDROCK_API_KEY/);
   await assert.rejects(chooseProvider({}, fetchFn, 'invalid'), /CODE_REVIEW_PROVIDER/);
   assert.deepEqual(secretValues(credentials), ['bedrock', 'anthropic', 'copilot']);
 });

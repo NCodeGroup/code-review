@@ -4,6 +4,7 @@
 // The GitHub calls behind the summary comment and the review threads: reading a pull request's comments page by page,
 // posting the new threads and a new summary, and collapsing the earlier summaries.
 
+import { envValue } from './env.ts';
 import { type Api, githubFetch } from './github.ts';
 import { writeLog } from './log.ts';
 import { assertNoSecrets } from './outputs.ts';
@@ -226,13 +227,13 @@ export function approverFromEnv(
   env: NodeJS.ProcessEnv,
   makeApi: (token: string) => Api,
 ): { approver?: Approver; token?: string; missing: boolean } {
-  const token = env['CODE_REVIEW_APPROVER_TOKEN'] || undefined;
-  const login = env['CODE_REVIEW_APPROVER_LOGIN'] || undefined;
+  const token = envValue('CODE_REVIEW_APPROVER_TOKEN', env) || undefined;
+  const login = envValue('CODE_REVIEW_APPROVER_LOGIN', env) || undefined;
   const approver = token && login ? { api: makeApi(token), login } : undefined;
   return {
     ...(approver ? { approver } : {}),
     ...(token ? { token } : {}),
-    missing: env['CODE_REVIEW_APPROVER'] === 'true' && !approver,
+    missing: envValue('CODE_REVIEW_APPROVER', env) === 'true' && !approver,
   };
 }
 

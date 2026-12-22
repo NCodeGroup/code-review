@@ -6,6 +6,7 @@
 
 import { bedrockRegion, modelIds, type Provider } from './config.ts';
 import type { Credentials } from './credentials.ts';
+import { envValue } from './env.ts';
 import { NoProviderError } from './no-provider.ts';
 
 export interface ProviderChoice {
@@ -100,16 +101,16 @@ async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch)
 export async function chooseProvider(
   credentials: Credentials,
   fetchFn: typeof fetch = fetch,
-  selection = process.env['CODE_REVIEW_PROVIDER'] ?? 'auto',
+  selection = envValue('CODE_REVIEW_PROVIDER') ?? 'auto',
 ): Promise<ProviderChoice> {
   if (!['auto', 'bedrock', 'anthropic', 'copilot'].includes(selection))
-    throw new Error('CODE_REVIEW_PROVIDER must be auto, bedrock, anthropic or copilot.');
+    throw new Error('NCODE_REVIEW_PROVIDER must be auto, bedrock, anthropic or copilot.');
   if (selection === 'copilot') {
-    if (!credentials.copilotToken) throw new Error('CODE_REVIEW_COPILOT_TOKEN is required for Copilot.');
+    if (!credentials.copilotToken) throw new Error('NCODE_REVIEW_COPILOT_TOKEN is required for Copilot.');
     return { provider: 'copilot', reason: 'GitHub Copilot, explicitly selected', bedrockThrottled: false };
   }
   if (selection === 'bedrock') {
-    if (!credentials.bedrockKey) throw new Error('CODE_REVIEW_BEDROCK_KEY is required for Bedrock.');
+    if (!credentials.bedrockKey) throw new Error('NCODE_REVIEW_BEDROCK_API_KEY is required for Bedrock.');
     const refusal = await bedrockRefusal(credentials.bedrockKey, fetchFn);
     if (refusal) throw new Error(refusal.reason);
     return { provider: 'bedrock', reason: 'Bedrock, explicitly selected', bedrockThrottled: false };
