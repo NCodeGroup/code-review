@@ -107,6 +107,39 @@ A [re-review](#re-reviews) runs only its own reviewers and prompt, so it runs no
 
 To set NCode Review up for an organization or a repository, follow [docs/setup.md](docs/setup.md), the runbook that orders these steps; this README is their reference.
 
+### Choose the AI provider
+
+The v1.7.0 pin in the workflow example does not support the provider integration below. Before its first release, use a
+full commit SHA containing the integration only in an isolated pilot; afterward, pin a release that includes it.
+
+| Name | Where to configure it | Purpose |
+|---|---|---|
+| `NCODE_REVIEW_PROVIDER` | Environment variable on the review action step | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock first, then Anthropic; it does not select Copilot. |
+| `NCODE_REVIEW_BEDROCK_API_KEY` | GitHub Actions secret | Bedrock API key for `bedrock` or Bedrock-first `auto`. |
+| `NCODE_REVIEW_COPILOT_TOKEN` | GitHub Actions secret | Personal token with **Copilot Requests: read** for `copilot`. |
+| `NCODE_REVIEW_ANTHROPIC_API_KEY` | GitHub Actions secret | Optional Anthropic API key for `anthropic` or the Anthropic path in `auto`; without it, configure workload identity federation. |
+
+Create only the provider secrets needed, with access limited to the intended repositories. GitHub secrets are not
+automatically environment variables: pass each secret to its action input. For example, on the **existing review
+action step**, a Copilot pilot uses:
+
+```yaml
+env:
+  NCODE_REVIEW_PROVIDER: copilot
+with:
+  app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
+  copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+```
+
+For Bedrock, use `NCODE_REVIEW_PROVIDER: bedrock` and `bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY }}`;
+for an Anthropic API key, use `NCODE_REVIEW_PROVIDER: anthropic` and
+`anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}`. Keep the existing action inputs, triggers, and job
+permissions. Explicit providers fail rather than switch when their credential is missing or refused. To return to
+Bedrock, select `bedrock` and pass its key, or select `auto` for the existing Bedrock-first behavior.
+
+See [Configure the AI provider](docs/setup.md#16-configure-the-ai-provider) for provisioning, migration and pilot
+checks. Copilot consumes the token owner's premium requests; the bot's USD limits do not apply to Copilot.
+
 ```yaml
 name: Code review
 on:
@@ -716,9 +749,10 @@ Every reviewer, `api-compat` among them, then gets `docs/api-compatibility.md` i
 
 ## Opting a repository in
 
-The review's two keys are organization secrets, stored once and visible only to the repositories that opted in:
+The default review's two keys are organization secrets, stored once and visible only to the repositories that opted in:
 `NCODE_REVIEW_APP_PRIVATE_KEY` (the NCode Review app's private key) and `NCODE_REVIEW_BEDROCK_API_KEY` (the Bedrock API
-key). Anthropic needs no secret, because the workflow logs in through workload identity federation. Reading,
+key). Anthropic's federated login needs no API-key secret; Copilot and optional Anthropic API-key access use the
+secrets in [Choose the AI provider](#choose-the-ai-provider). Reading,
 setting and changing which repositories can read organization secrets needs gh's `admin:org` scope:
 `gh auth refresh -h github.com -s admin:org`.
 

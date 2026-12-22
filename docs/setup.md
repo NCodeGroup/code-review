@@ -63,6 +63,9 @@ Do these once, in order.
 
 ### 1.4 Set Up Anthropic
 
+This is needed for Anthropic federation, including the Anthropic fallback in `auto`. It is not required for an explicit
+Copilot or Bedrock provider, or for Anthropic when an API key is supplied.
+
 - **Who:** an admin of the Anthropic organization.
 - **Where:** the Claude Console's Workload identity page, `https://platform.claude.com/settings/workload-identity-federation` (Connect workload > GitHub Actions), with Anthropic's guide [Use WIF with GitHub Actions](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions).
 - **Do:** the review pays from a workspace and logs in with no secret, through workload identity federation.
@@ -77,6 +80,8 @@ Do these once, in order.
 
 ### 1.5 Store the Organization Secrets
 
+The Bedrock key is optional for an explicit Copilot or Anthropic provider; keep it when retaining a Bedrock rollback.
+
 - **Who:** an organization owner (`admin:org`), and an admin of the AWS account for the Bedrock key.
 - **Where:** the AWS account's Amazon Bedrock console, in `us-west-2`; then an up-to-date clone of NCodeGroup/code-review (run `git pull` first).
 - **Do:**
@@ -84,12 +89,54 @@ Do these once, in order.
   - Generate the NCode Review app's private key (3.1).
   - Run `.\tools\Enable-CodeReview.ps1 -AppPrivateKeyPath <path to the NCode Review .pem> -WhatIf`, then without `-WhatIf`. It stores `NCODE_REVIEW_APP_PRIVATE_KEY` and, when the organization has no Bedrock secret yet, `NCODE_REVIEW_BEDROCK_API_KEY` and its legacy alias, read from the canonical environment variable or a hidden prompt, as organization secrets. It passes values on standard input. Existing legacy-only installations keep working; a key rotation also creates the canonical secret and updates the legacy secret.
   - Then delete the `.pem` (3.1).
-- **Check:** `gh secret list --org NCodeGroup` lists both secrets; `/wif-test` (1.4) also makes a one-token Haiku call on Bedrock with the key and passes.
+- **Check:** `gh secret list --org NCodeGroup` lists the app secret and the configured Bedrock secret when used; `/wif-test` (1.4) also makes a one-token Haiku call on Bedrock with the key and passes.
 - **Goes wrong:**
   - "That doesn't look like a Bedrock API key (they start with ABSK)."
   - "NCodeGroup has no NCODE_REVIEW_APP_PRIVATE_KEY yet. Pass -AppPrivateKeyPath with the app's .pem file."
   - "The NCode Review app isn't installed on NCodeGroup. Install it from the app's settings page first."
   - Scope errors, [5.3](#53-adminorg-errors).
+
+### 1.6 Configure the AI Provider
+
+The README's v1.7.0 action pin does not include provider selection. Before the integration's first release, pin a full
+commit SHA containing it only for an isolated pilot; after release, pin a released SHA that includes it. Do not change
+every repository before the pilot passes.
+
+- **Who:** an organization owner for organization secrets, the Copilot account owner for a personal token, and a
+  maintainer of the pilot repository for its workflow.
+- **Where:** GitHub organization Settings > Secrets and variables > Actions, then the pilot repository's
+  `.github/workflows/code-review.yml`.
+- **Do:** choose a provider and create its secret with access to the pilot repository, without widening existing secret
+  visibility. GitHub will not reveal existing values for copying; retain the old secrets until callers migrate.
+
+  | Name | Configure as | When used |
+  |---|---|---|
+  | `NCODE_REVIEW_PROVIDER` | Review action step's environment variable, not a secret | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock and then Anthropic, never Copilot. |
+  | `NCODE_REVIEW_BEDROCK_API_KEY` | Actions secret passed as `bedrock-api-key` | Bedrock, including the Bedrock-first `auto` path. The existing `AWS_BEARER_TOKEN_BEDROCK` secret remains a fallback when the workflow passes it. |
+  | `NCODE_REVIEW_COPILOT_TOKEN` | Actions secret passed as `copilot-token` | Copilot. Use a fine-grained personal access token belonging to a user with Copilot access and **Copilot Requests: read** account permission. |
+  | `NCODE_REVIEW_ANTHROPIC_API_KEY` | Actions secret passed as `anthropic-api-key` | Optional for Anthropic; without it, configure federation in 1.4. |
+
+  `Enable-CodeReview.ps1` manages the Bedrock and app secrets, not the Copilot or Anthropic secrets. Create those
+  separately if needed. On the existing review action step, keep its other inputs and add, for a Copilot pilot:
+
+  ```yaml
+  env:
+    NCODE_REVIEW_PROVIDER: copilot
+  with:
+    app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
+    copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+  ```
+
+  For Bedrock, select `bedrock` and pass `bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY }}`. For an
+  Anthropic API key, select `anthropic` and pass `anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}`.
+  An explicit provider does not fall back if its credential is missing or refused. To switch back, select `bedrock`
+  and pass its key, or select `auto` and retain the existing Bedrock-first configuration.
+
+- **Check:** `gh secret list --org NCodeGroup` shows the names, not their values. Verify repository access in the
+  secret's settings, then run an isolated pilot with the selected integration version and check the reported provider and
+  findings before wider rollout. Verify the canonical secret names with live credentials before relying on them.
+- **Goes wrong:** a secret name alone does not pass its value to the action; add the corresponding input. Copilot
+  uses the token owner's premium requests, and the bot's USD spending limits do not apply to it.
 
 ## 2. Once per Repository
 
