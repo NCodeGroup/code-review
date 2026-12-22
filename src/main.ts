@@ -11,11 +11,12 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bedrockFallbackFor, runAgent, totalCost, type AgentRun } from './agent.ts';
+import { formatRunCost } from './billing.ts';
 import { skippedStatus, stoppedBy, stoppedRecord, type RunStatus } from './checks.ts';
 import { decideRun, isFromFork, reviewForksOn, type Command, type CommentEvent } from './command.ts';
 import { errorText, readIssueComments, type ListedComment } from './comments.ts';
 import { AnthropicTokenSource, secretValues, type Credentials } from './credentials.ts';
-import { required, take } from './env.ts';
+import { envValue, required, take } from './env.ts';
 import { answerFile, explainFinding, findFinding, writeAnswer, type FoundFinding } from './explain.ts';
 import { fetchCommit, fetchHeadFor, fetchPullRequestHead } from './fetch-head.ts';
 import { closedIssues, readPullRequest } from './gather.ts';
@@ -25,7 +26,7 @@ import { writeErrorLog, writeFailure, writeLog } from './log.ts';
 import { isClosedEvent, recordOutcomes } from './outcomes.ts';
 import { writeForPublish } from './outputs.ts';
 import { checkPause, pausedStatus, type Paused } from './pause.ts';
-import { chooseProvider } from './provider.ts';
+import { chooseProvider, type ProviderChoice } from './provider.ts';
 import { startProxy } from './proxy.ts';
 import { planReReview, readEarlierFindings, reReview, runReview } from './rereview.ts';
 import { loadCharters, review } from './review.ts';
@@ -45,7 +46,7 @@ const run: { headSha?: string | undefined; credentials: Credentials; githubToken
 // Writes status.json for the finish step, and, once the run has decided to review a commit, tells the action's later
 // steps there's a check run to complete even without an acknowledgement.
 function writeStatus(status: RunStatus): void {
-  const outDir = process.env['CODE_REVIEW_OUT'];
+  const outDir = envValue('CODE_REVIEW_OUT');
   if (!outDir) return;
   const secrets = [...secretValues(run.credentials), ...(run.githubToken ? [run.githubToken] : [])];
   const record = stoppedRecord(status, run.headSha, secrets);
@@ -61,9 +62,13 @@ function takeCredentials(): Credentials {
   const credentials = run.credentials;
   const bedrockKey = take('CODE_REVIEW_BEDROCK_KEY');
   if (bedrockKey) credentials.bedrockKey = bedrockKey;
+  const copilotToken = take('CODE_REVIEW_COPILOT_TOKEN');
+  if (copilotToken) credentials.copilotToken = copilotToken;
+  const anthropicKey = take('CODE_REVIEW_ANTHROPIC_API_KEY');
+  if (anthropicKey) credentials.anthropicKey = anthropicKey;
   const requestUrl = take('ACTIONS_ID_TOKEN_REQUEST_URL');
   const requestToken = take('ACTIONS_ID_TOKEN_REQUEST_TOKEN');
-  if (requestUrl && requestToken && process.env['CODE_REVIEW_FEDERATION_RULE_ID']) {
+  if (requestUrl && requestToken && envValue('CODE_REVIEW_FEDERATION_RULE_ID')) {
     credentials.anthropic = new AnthropicTokenSource(
       {
         ruleId: required('CODE_REVIEW_FEDERATION_RULE_ID'),
@@ -76,6 +81,22 @@ function takeCredentials(): Credentials {
     );
   }
   return credentials;
+}
+
+function agentRunFor(
+  choice: ProviderChoice,
+  proxyUrl: string,
+  checkout: string,
+  credentials: Credentials,
+  fallback: ReturnType<typeof bedrockFallbackFor>,
+): AgentRun & { checkout: string } {
+  return {
+    provider: choice.provider,
+    proxyUrl,
+    checkout,
+    ...(choice.provider === 'copilot' && credentials.copilotToken ? { copilotToken: credentials.copilotToken } : {}),
+    ...(fallback ? { fallback } : {}),
+  };
 }
 
 // `/review teach`: words the guidance issue, reading a finding it names with the read-only token, with no model call,
@@ -150,17 +171,12 @@ async function answer(
     const fallback = bedrockFallbackFor(choice);
     try {
       const systemPrompt = readFileSync(path.join(root, 'prompts', 'explain.md'), 'utf8');
-      const run = {
-        provider: choice.provider,
-        proxyUrl: proxy.url,
-        checkout: prPath,
-        ...(fallback ? { fallback } : {}),
-      };
+      const run = agentRunFor(choice, proxy.url, prPath, credentials, fallback);
       const result = await explainFinding(run, systemPrompt, { found, question: command.question, headSha });
       if (fallback?.reason) writeLog(`Switched to Bedrock partway: ${fallback.reason}`);
       if (result.error) writeLog(`::warning::The explain call failed: ${errorText(result.error)}`);
       const outcome = !result.output ? 'No answer' : result.output.holds ? 'Holds' : "Doesn't hold";
-      writeLog(`${outcome}, $${totalCost(result.records).toFixed(2)}`);
+      writeLog(`${outcome}, ${formatRunCost(choice.provider, totalCost(result.records), 2)}`);
       return result;
     } finally {
       await proxy.close();
@@ -174,7 +190,7 @@ async function main(): Promise<void> {
   const prPath = path.resolve(required('CODE_REVIEW_PR_PATH'));
   const basePath = path.resolve(required('CODE_REVIEW_BASE_PATH'));
   const repository = required('GITHUB_REPOSITORY');
-  const reviewForks = reviewForksOn(process.env['CODE_REVIEW_REVIEW_FORKS']);
+  const reviewForks = reviewForksOn(envValue('CODE_REVIEW_REVIEW_FORKS'));
   let event = JSON.parse(readFileSync(required('GITHUB_EVENT_PATH'), 'utf8'));
   const githubToken = take('CODE_REVIEW_GITHUB_TOKEN');
   if (githubToken) run.githubToken = githubToken;
@@ -191,7 +207,7 @@ async function main(): Promise<void> {
   // no credentials. It never reviews.
   if (isClosedEvent(event)) {
     if (!githubToken)
-      throw new Error("CODE_REVIEW_GITHUB_TOKEN isn't set; the outcomes need it to read the review threads.");
+      throw new Error("NCODE_REVIEW_GITHUB_TOKEN isn't set; the outcomes need it to read the review threads.");
     await recordOutcomes(github, event, repository, outDir, writeLog, { reviewForks });
     return;
   }
@@ -320,12 +336,7 @@ async function main(): Promise<void> {
   const fallback = bedrockFallbackFor(choice);
   let results: Results;
   try {
-    const agentRun: AgentRun = {
-      provider: choice.provider,
-      proxyUrl: proxy.url,
-      checkout: prPath,
-      ...(fallback ? { fallback } : {}),
-    };
+    const agentRun = agentRunFor(choice, proxy.url, prPath, credentials, fallback);
     const {
       outcome,
       recordedHead,
@@ -400,7 +411,7 @@ async function main(): Promise<void> {
   }
   const upstream = upstreamTotal(results);
   log(
-    `${results.findings.length} findings${upstream ? ` (${upstream} more belong upstream)` : ''}, $${results.costUsd.toFixed(2)}, ${Math.round(results.durationMs / 1000)}s`,
+    `${results.findings.length} findings${upstream ? ` (${upstream} more belong upstream)` : ''}, ${results.costUsd === null ? 'Copilot dollar cost unavailable' : `$${results.costUsd.toFixed(2)}`}, ${Math.round(results.durationMs / 1000)}s`,
   );
 }
 

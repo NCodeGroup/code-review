@@ -86,6 +86,24 @@ test('an anthropic request goes to the Anthropic API with the token and without 
   }
 });
 
+test('an Anthropic API key replaces placeholder credentials without a bearer token', async () => {
+  mockUpstream();
+  const proxy = await startProxy({ anthropicKey: 'direct-api-key' });
+  try {
+    const response = await fetch(`${proxy.url}/anthropic/v1/messages`, {
+      method: 'POST',
+      headers: { 'x-api-key': placeholderKey, authorization: 'Bearer placeholder' },
+      body: '{}',
+    });
+    await response.arrayBuffer();
+    const headers = calls[0]!.options.headers as Record<string, string>;
+    assert.equal(headers['x-api-key'], 'direct-api-key');
+    assert.equal(headers['authorization'], undefined);
+  } finally {
+    await proxy.close();
+  }
+});
+
 test('the response comes back with the upstream status, body and ordinary headers but not hop-by-hop ones', async () => {
   mockUpstream();
   const proxy = await startProxy(credentials);

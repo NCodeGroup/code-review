@@ -5,7 +5,8 @@
 // login (ADR-1015).
 
 import { bedrockRegion, modelIds, type Provider } from './config.ts';
-import type { Credentials } from './credentials.ts';
+import { anthropicAuthHeaders, type Credentials } from './credentials.ts';
+import { envValue } from './env.ts';
 import { NoProviderError } from './no-provider.ts';
 
 export interface ProviderChoice {
@@ -66,12 +67,12 @@ export { creditsRanOutReason } from './credits.ts';
 
 // A one-token call to Anthropic with the run's login; says why the Claude API can't pay for the review, or undefined.
 async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch): Promise<string | undefined> {
-  if (!credentials.anthropic) return 'no Anthropic login configured';
+  if (!credentials.anthropic && !credentials.anthropicKey) return 'no Anthropic login configured';
   try {
     const response = await fetchFn('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${await credentials.anthropic.token()}`,
+        ...(await anthropicAuthHeaders(credentials)),
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
       },
@@ -95,7 +96,28 @@ async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch)
 // calling the Claude API. Without a key, or when Bedrock refuses or throttles it, the Claude API pays when a one-token
 // call there succeeds; otherwise there is no provider, and the reason names both. `bedrockThrottled` carries whether
 // Bedrock's refusal can pass, which decides whether the run may move to Bedrock partway (`bedrockFallbackFor`).
-export async function chooseProvider(credentials: Credentials, fetchFn: typeof fetch = fetch): Promise<ProviderChoice> {
+export async function chooseProvider(
+  credentials: Credentials,
+  fetchFn: typeof fetch = fetch,
+  selection = envValue('CODE_REVIEW_PROVIDER')?.trim() || 'auto',
+): Promise<ProviderChoice> {
+  if (!['auto', ...Object.keys(modelIds)].includes(selection))
+    throw new Error('NCODE_REVIEW_PROVIDER must be auto, bedrock, anthropic or copilot.');
+  if (selection === 'copilot') {
+    if (!credentials.copilotToken) throw new Error('NCODE_REVIEW_COPILOT_TOKEN is required for Copilot.');
+    return { provider: 'copilot', reason: 'GitHub Copilot, explicitly selected', bedrockThrottled: false };
+  }
+  if (selection === 'bedrock') {
+    if (!credentials.bedrockKey) throw new Error('NCODE_REVIEW_BEDROCK_API_KEY is required for Bedrock.');
+    const refusal = await bedrockRefusal(credentials.bedrockKey, fetchFn);
+    if (refusal) throw new Error(refusal.reason);
+    return { provider: 'bedrock', reason: 'Bedrock, explicitly selected', bedrockThrottled: false };
+  }
+  if (selection === 'anthropic') {
+    const refusal = await anthropicRefusal(credentials, fetchFn);
+    if (refusal) throw new Error(refusal);
+    return { provider: 'anthropic', reason: 'the Claude API, explicitly selected', bedrockThrottled: false };
+  }
   let bedrock = 'the run has no Bedrock key';
   let bedrockThrottled = false;
   if (credentials.bedrockKey) {

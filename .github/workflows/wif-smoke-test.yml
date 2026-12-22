@@ -2,7 +2,7 @@
 # Comment `/wif-test` on any issue in this repository. Both jobs pass when:
 #   - a job in the `code-review` environment gets an Anthropic token through the federation rule `github-code-review`,
 #   - the same exchange without the environment is refused, and
-#   - when the repository can read the AWS_BEARER_TOKEN_BEDROCK organization secret, a one-token Haiku call on Bedrock succeeds with it.
+#   - when the repository can read the Bedrock organization secret, a one-token Haiku call on Bedrock succeeds with it.
 # Getting a token needs no API credits. The Bedrock call costs a fraction of a cent.
 name: WIF smoke test
 
@@ -56,13 +56,13 @@ jobs:
           echo "As expected: $EXPECT"
       - name: Call Haiku on Bedrock with the organization's key (one output token)
         env:
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          NCODE_REVIEW_BEDROCK_API_KEY: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
         run: |
           set -euo pipefail
-          if [ -z "$AWS_BEARER_TOKEN_BEDROCK" ]; then echo "::notice::This repository can't read the AWS_BEARER_TOKEN_BEDROCK organization secret; skipped."; exit 0; fi
+          if [ -z "$NCODE_REVIEW_BEDROCK_API_KEY" ]; then echo "::notice::This repository can't read the Bedrock organization secret; skipped."; exit 0; fi
           status=$(curl -sS -o response.json -w '%{http_code}' \
             https://bedrock-runtime.us-west-2.amazonaws.com/model/global.anthropic.claude-haiku-5-5/invoke \
-            -H "authorization: Bearer $AWS_BEARER_TOKEN_BEDROCK" -H 'content-type: application/json' \
+            -H "authorization: Bearer $NCODE_REVIEW_BEDROCK_API_KEY" -H 'content-type: application/json' \
             --data '{"anthropic_version":"bedrock-2023-05-31","max_tokens":1,"messages":[{"role":"user","content":"Hi"}]}')
           echo "HTTP $status"
           jq '{model, usage}' response.json || cat response.json

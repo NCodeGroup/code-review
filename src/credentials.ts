@@ -69,10 +69,23 @@ export class AnthropicTokenSource {
 
 export interface Credentials {
   anthropic?: AnthropicTokenSource;
+  anthropicKey?: string;
   bedrockKey?: string;
+  copilotToken?: string;
+}
+
+export async function anthropicAuthHeaders(credentials: Credentials): Promise<Record<string, string>> {
+  if (credentials.anthropicKey) return { 'x-api-key': credentials.anthropicKey };
+  if (credentials.anthropic) return { authorization: `Bearer ${await credentials.anthropic.token()}` };
+  throw new Error('No Anthropic login configured.');
 }
 
 // Every secret value this run has held, for the output scan.
 export function secretValues(credentials: Credentials): string[] {
-  return [...(credentials.anthropic?.secrets ?? []), ...(credentials.bedrockKey ? [credentials.bedrockKey] : [])];
+  return [
+    ...(credentials.anthropic?.secrets ?? []),
+    ...[credentials.bedrockKey, credentials.anthropicKey, credentials.copilotToken].filter(
+      (value): value is string => !!value,
+    ),
+  ];
 }

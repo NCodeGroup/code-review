@@ -6,6 +6,7 @@
 // here imports an npm package: the acknowledgement runs it with the runner's own node, before pnpm install.
 
 import { errorText } from './comments.ts';
+import { envValue } from './env.ts';
 import type { Api } from './github.ts';
 import { writeLog } from './log.ts';
 import { NoProviderError } from './no-provider.ts';
@@ -162,11 +163,11 @@ export interface StepOutcomes {
 // The step outcomes the finish step gets, one variable for each step.
 export function stepOutcomesFrom(env: NodeJS.ProcessEnv): StepOutcomes {
   return {
-    setup: env['CODE_REVIEW_SETUP_OUTCOME'] ?? '',
-    pnpm: env['CODE_REVIEW_PNPM_OUTCOME'] ?? '',
-    install: env['CODE_REVIEW_INSTALL_OUTCOME'] ?? '',
-    review: env['CODE_REVIEW_REVIEW_OUTCOME'] ?? '',
-    publish: env['CODE_REVIEW_PUBLISH_OUTCOME'] ?? '',
+    setup: envValue('CODE_REVIEW_SETUP_OUTCOME', env) ?? '',
+    pnpm: envValue('CODE_REVIEW_PNPM_OUTCOME', env) ?? '',
+    install: envValue('CODE_REVIEW_INSTALL_OUTCOME', env) ?? '',
+    review: envValue('CODE_REVIEW_REVIEW_OUTCOME', env) ?? '',
+    publish: envValue('CODE_REVIEW_PUBLISH_OUTCOME', env) ?? '',
   };
 }
 

@@ -6,7 +6,15 @@ inputs:
     description: The NCode Review app's private key (the NCODE_REVIEW_APP_PRIVATE_KEY organization secret).
     required: true
   bedrock-api-key:
-    description: The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (the AWS_BEARER_TOKEN_BEDROCK organization secret).
+    description: The Bedrock API key (the NCODE_REVIEW_BEDROCK_API_KEY organization secret). In auto mode, the review falls back to Anthropic when the key is missing, refused or throttled; explicit bedrock mode fails instead.
+    required: false
+    default: ''
+  copilot-token:
+    description: Fine-grained personal access token with Copilot Requests permission, for NCODE_REVIEW_PROVIDER=copilot.
+    required: false
+    default: ''
+  anthropic-api-key:
+    description: Optional Anthropic API key, used instead of the federated login when supplied.
     required: false
     default: ''
   pr-path:
@@ -83,8 +91,8 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        CODE_REVIEW_GITHUB_TOKEN: ${{ inputs.github-token }}
-        CODE_REVIEW_REVIEW_FORKS: ${{ inputs.review-forks }}
+        NCODE_REVIEW_GITHUB_TOKEN: ${{ inputs.github-token }}
+        NCODE_REVIEW_REVIEW_FORKS: ${{ inputs.review-forks }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" decide
 
     # A token for the acknowledgement alone. The Acknowledge step revokes it before it exits, and the step after it
@@ -110,9 +118,9 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        CODE_REVIEW_APP_TOKEN: ${{ steps.ack-token.outputs.token }}
-        CODE_REVIEW_HEAD_SHA: ${{ steps.ack-decide.outputs.head-sha }}
-        CODE_REVIEW_COMMENT_ID: ${{ steps.ack-decide.outputs.comment-id }}
+        NCODE_REVIEW_APP_TOKEN: ${{ steps.ack-token.outputs.token }}
+        NCODE_REVIEW_HEAD_SHA: ${{ steps.ack-decide.outputs.head-sha }}
+        NCODE_REVIEW_COMMENT_ID: ${{ steps.ack-decide.outputs.comment-id }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" post
 
     # Revokes the acknowledgement's token again, whatever happened to the Acknowledge step, which may not have run or
@@ -123,7 +131,7 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        CODE_REVIEW_APP_TOKEN: ${{ steps.ack-token.outputs.token }}
+        NCODE_REVIEW_APP_TOKEN: ${{ steps.ack-token.outputs.token }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" revoke
 
     # A token for the 😕 reaction alone, able to write only pull requests: a comment that isn't a command never gets the
@@ -148,8 +156,8 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        CODE_REVIEW_APP_TOKEN: ${{ steps.ack-ignored-token.outputs.token }}
-        CODE_REVIEW_COMMENT_ID: ${{ steps.ack-decide.outputs.comment-id }}
+        NCODE_REVIEW_APP_TOKEN: ${{ steps.ack-ignored-token.outputs.token }}
+        NCODE_REVIEW_COMMENT_ID: ${{ steps.ack-decide.outputs.comment-id }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" ignored
 
     # Revokes the reaction's token again, whatever happened to the React step. A token revoked already answers 401,
@@ -160,7 +168,7 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        CODE_REVIEW_APP_TOKEN: ${{ steps.ack-ignored-token.outputs.token }}
+        NCODE_REVIEW_APP_TOKEN: ${{ steps.ack-ignored-token.outputs.token }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" revoke
 
     # No cache: setup-node would restore the package manager's cache by itself when a package.json in the workspace
@@ -197,7 +205,7 @@ runs:
       working-directory: ${{ github.action_path }}
       run: pnpm install --frozen-lockfile --prod --ignore-scripts
 
-    # The model credentials stay in this step's process; the agents it starts get a proxy address and a placeholder.
+    # Claude agents get a proxy and placeholder; the isolated Copilot runtime needs its own token.
     # Neither the app's private key nor a token minted from it is in this step's environment.
     # For a comment that isn't a /review, /review explain or /review teach command from someone with write access, it
     # stops here and the later steps skip. For a closed pull request it records each finding's outcome by rules, with no
@@ -208,16 +216,22 @@ runs:
       id: review
       shell: bash
       env:
-        CODE_REVIEW_GITHUB_TOKEN: ${{ inputs.github-token }}
-        CODE_REVIEW_OUT: ${{ runner.temp }}/code-review
-        CODE_REVIEW_PR_PATH: ${{ inputs.pr-path }}
-        CODE_REVIEW_BASE_PATH: ${{ inputs.base-path }}
-        CODE_REVIEW_BEDROCK_KEY: ${{ github.event.action != 'closed' && inputs.bedrock-api-key || '' }}
-        CODE_REVIEW_FEDERATION_RULE_ID: ${{ inputs.federation-rule-id }}
-        CODE_REVIEW_ORGANIZATION_ID: ${{ inputs.organization-id }}
-        CODE_REVIEW_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}
-        CODE_REVIEW_WORKSPACE_ID: ${{ inputs.workspace-id }}
-        CODE_REVIEW_REVIEW_FORKS: ${{ inputs.review-forks }}
+        NCODE_REVIEW_GITHUB_TOKEN: ${{ inputs.github-token }}
+        NCODE_REVIEW_OUT: ${{ runner.temp }}/code-review
+        NCODE_REVIEW_PR_PATH: ${{ inputs.pr-path }}
+        NCODE_REVIEW_BASE_PATH: ${{ inputs.base-path }}
+        NCODE_REVIEW_BEDROCK_API_KEY: ${{ github.event.action != 'closed' && (inputs.bedrock-api-key || env.NCODE_REVIEW_BEDROCK_API_KEY || env.CODE_REVIEW_BEDROCK_KEY) || '' }}
+        NCODE_REVIEW_COPILOT_TOKEN: ${{ github.event.action != 'closed' && (inputs.copilot-token || env.NCODE_REVIEW_COPILOT_TOKEN || env.CODE_REVIEW_COPILOT_TOKEN) || '' }}
+        NCODE_REVIEW_ANTHROPIC_API_KEY: ${{ github.event.action != 'closed' && (inputs.anthropic-api-key || env.NCODE_REVIEW_ANTHROPIC_API_KEY || env.CODE_REVIEW_ANTHROPIC_API_KEY) || '' }}
+        # Resolved values are above; blank legacy names so inherited credentials cannot bypass the closed-event guard.
+        CODE_REVIEW_BEDROCK_KEY: ''
+        CODE_REVIEW_COPILOT_TOKEN: ''
+        CODE_REVIEW_ANTHROPIC_API_KEY: ''
+        NCODE_REVIEW_FEDERATION_RULE_ID: ${{ inputs.federation-rule-id }}
+        NCODE_REVIEW_ORGANIZATION_ID: ${{ inputs.organization-id }}
+        NCODE_REVIEW_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}
+        NCODE_REVIEW_WORKSPACE_ID: ${{ inputs.workspace-id }}
+        NCODE_REVIEW_REVIEW_FORKS: ${{ inputs.review-forks }}
       run: node "$GITHUB_ACTION_PATH/src/main.ts"
 
     # Minted after the agents have exited, for this repository only, and able to write only check runs and pull request
@@ -278,15 +292,15 @@ runs:
           steps.review.outputs.answered == 'true' || steps.review.outputs.taught == 'true'
       shell: bash
       env:
-        CODE_REVIEW_OUT: ${{ runner.temp }}/code-review
-        CODE_REVIEW_APP_TOKEN: ${{ steps.app-token.outputs.token }}
-        CODE_REVIEW_ISSUES_TOKEN: ${{ steps.issues-token.outputs.token }}
-        CODE_REVIEW_CHECK_RUN_ID: ${{ steps.ack.outputs.check-run-id }}
-        CODE_REVIEW_CHECK_RUN_SHA: ${{ steps.ack.outputs.head-sha }}
-        CODE_REVIEW_APPROVE: ${{ inputs.approve }}
-        CODE_REVIEW_APPROVER: ${{ inputs.approver-private-key != '' }}
-        CODE_REVIEW_APPROVER_TOKEN: ${{ steps.approver-token.outputs.token }}
-        CODE_REVIEW_APPROVER_LOGIN: ${{ steps.approver-token.outputs.app-slug && format('{0}[bot]', steps.approver-token.outputs.app-slug) || '' }}
+        NCODE_REVIEW_OUT: ${{ runner.temp }}/code-review
+        NCODE_REVIEW_APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        NCODE_REVIEW_ISSUES_TOKEN: ${{ steps.issues-token.outputs.token }}
+        NCODE_REVIEW_CHECK_RUN_ID: ${{ steps.ack.outputs.check-run-id }}
+        NCODE_REVIEW_CHECK_RUN_SHA: ${{ steps.ack.outputs.head-sha }}
+        NCODE_REVIEW_APPROVE: ${{ inputs.approve }}
+        NCODE_REVIEW_APPROVER: ${{ inputs.approver-private-key != '' }}
+        NCODE_REVIEW_APPROVER_TOKEN: ${{ steps.approver-token.outputs.token }}
+        NCODE_REVIEW_APPROVER_LOGIN: ${{ steps.approver-token.outputs.app-slug && format('{0}[bot]', steps.approver-token.outputs.app-slug) || '' }}
       run: node "$GITHUB_ACTION_PATH/src/publish.ts"
 
     # Completes the check run when the publish step didn't, so it never stays in progress: neutral "Review budget used
@@ -298,15 +312,15 @@ runs:
           (steps.review.outputs.stopped == 'true' || steps.ack.outputs.check-run-id != '')
       shell: bash
       env:
-        CODE_REVIEW_OUT: ${{ runner.temp }}/code-review
-        CODE_REVIEW_APP_TOKEN: ${{ steps.app-token.outputs.token }}
-        CODE_REVIEW_CHECK_RUN_ID: ${{ steps.ack.outputs.check-run-id }}
-        CODE_REVIEW_CHECK_RUN_SHA: ${{ steps.ack.outputs.head-sha }}
-        CODE_REVIEW_SETUP_OUTCOME: ${{ steps.setup-node.outcome }}
-        CODE_REVIEW_PNPM_OUTCOME: ${{ steps.setup-pnpm.outcome }}
-        CODE_REVIEW_INSTALL_OUTCOME: ${{ steps.install.outcome }}
-        CODE_REVIEW_REVIEW_OUTCOME: ${{ steps.review.outcome }}
-        CODE_REVIEW_PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+        NCODE_REVIEW_OUT: ${{ runner.temp }}/code-review
+        NCODE_REVIEW_APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        NCODE_REVIEW_CHECK_RUN_ID: ${{ steps.ack.outputs.check-run-id }}
+        NCODE_REVIEW_CHECK_RUN_SHA: ${{ steps.ack.outputs.head-sha }}
+        NCODE_REVIEW_SETUP_OUTCOME: ${{ steps.setup-node.outcome }}
+        NCODE_REVIEW_PNPM_OUTCOME: ${{ steps.setup-pnpm.outcome }}
+        NCODE_REVIEW_INSTALL_OUTCOME: ${{ steps.install.outcome }}
+        NCODE_REVIEW_REVIEW_OUTCOME: ${{ steps.review.outcome }}
+        NCODE_REVIEW_PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
       run: node "$GITHUB_ACTION_PATH/src/finish.ts"
 
     - name: Upload the trace

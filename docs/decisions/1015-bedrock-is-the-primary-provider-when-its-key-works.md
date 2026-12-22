@@ -1,6 +1,6 @@
 # 1015. Bedrock is the primary provider when its key works, and a run that starts on Bedrock stays there
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1017)
 - **Date:** 2026-12-12
 - **Deciders:** Marcin Polewski
 

@@ -301,14 +301,16 @@ test("withoutTools keeps the run's provider, proxy, fallback and query, and drop
     workdir: '/work',
     fallback,
     query,
+    copilotToken: 'test-token',
   };
   const bare = withoutTools(run);
 
-  assert.deepEqual(Object.keys(bare).sort(), ['fallback', 'provider', 'proxyUrl', 'query']);
+  assert.deepEqual(Object.keys(bare).sort(), ['copilotToken', 'fallback', 'provider', 'proxyUrl', 'query']);
   assert.equal(bare.provider, 'anthropic');
   assert.equal(bare.proxyUrl, 'http://127.0.0.1:1');
   assert.equal(bare.fallback, fallback);
   assert.equal(bare.query, query);
+  assert.equal(bare.copilotToken, 'test-token');
 });
 
 test('the Bedrock rerun gets the placeholder and the proxy, never a credential or a job variable', async () => {

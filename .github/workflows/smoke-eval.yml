@@ -55,7 +55,7 @@ jobs:
       # The precision judge's Opus calls are left out: the gate reads caught and the must-not case only.
       - name: Run the smoke subset
         env:
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          NCODE_REVIEW_BEDROCK_API_KEY: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
           GH_TOKEN: ${{ github.token }}
         run: node evals/run.ts --subset smoke --guidance full --precision off --max-cost 8 --label "$LABEL"
 
@@ -67,7 +67,7 @@ jobs:
         id: scan
         if: ${{ !cancelled() }}
         env:
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          NCODE_REVIEW_BEDROCK_API_KEY: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
           GH_TOKEN: ${{ github.token }}
         run: node evals/smoke.ts scan evals/out
 

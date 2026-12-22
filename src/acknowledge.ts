@@ -19,7 +19,7 @@ import {
 } from './acknowledgement.ts';
 import { reviewForksOn } from './command.ts';
 import { errorText } from './comments.ts';
-import { required, take } from './env.ts';
+import { envValue, required, take } from './env.ts';
 import { githubApi } from './github.ts';
 import { writeLog } from './log.ts';
 
@@ -30,14 +30,14 @@ async function decide(): Promise<void> {
     event,
     repository,
     token: take('CODE_REVIEW_GITHUB_TOKEN'),
-    reviewForks: reviewForksOn(process.env['CODE_REVIEW_REVIEW_FORKS']),
+    reviewForks: reviewForksOn(envValue('CODE_REVIEW_REVIEW_FORKS')),
   });
   if (outputs) appendFileSync(required('GITHUB_OUTPUT'), outputs);
 }
 
 async function post(): Promise<void> {
   const token = take('CODE_REVIEW_APP_TOKEN');
-  if (!token) throw new Error("CODE_REVIEW_APP_TOKEN isn't set.");
+  if (!token) throw new Error("NCODE_REVIEW_APP_TOKEN isn't set.");
   await postAcknowledgement(githubApi(token), process.env, {
     output: (text) => appendFileSync(required('GITHUB_OUTPUT'), text),
   });
@@ -45,13 +45,13 @@ async function post(): Promise<void> {
 
 async function ignored(): Promise<void> {
   const token = take('CODE_REVIEW_APP_TOKEN');
-  if (!token) throw new Error("CODE_REVIEW_APP_TOKEN isn't set.");
+  if (!token) throw new Error("NCODE_REVIEW_APP_TOKEN isn't set.");
   await reactToIgnoredComment(githubApi(token), process.env);
 }
 
 async function revoke(): Promise<void> {
   const token = take('CODE_REVIEW_APP_TOKEN');
-  if (!token) throw new Error("CODE_REVIEW_APP_TOKEN isn't set.");
+  if (!token) throw new Error("NCODE_REVIEW_APP_TOKEN isn't set.");
   await revokeAcknowledgementToken(githubApi(token));
 }
 

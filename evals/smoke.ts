@@ -24,7 +24,17 @@ import type { EvalOutput } from './output.ts';
 export const baselineFile = 'evals/baseline-smoke.json';
 export const proposedName = 'proposed-baseline-smoke.json';
 // The environment variables that may hold a secret of the smoke eval's job.
-export const secretVariables = ['AWS_BEARER_TOKEN_BEDROCK', 'CODE_REVIEW_BEDROCK_KEY', 'GH_TOKEN', 'GITHUB_TOKEN'];
+export const secretVariables = [
+  'NCODE_REVIEW_BEDROCK_API_KEY',
+  'NCODE_REVIEW_COPILOT_TOKEN',
+  'NCODE_REVIEW_ANTHROPIC_API_KEY',
+  'AWS_BEARER_TOKEN_BEDROCK',
+  'CODE_REVIEW_BEDROCK_KEY',
+  'CODE_REVIEW_COPILOT_TOKEN',
+  'CODE_REVIEW_ANTHROPIC_API_KEY',
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+];
 
 export interface SmokeVerdict {
   failures: string[];

@@ -1,11 +1,11 @@
 # code-review
-AI pull request review for NCodeGroup repositories: a GitHub composite action on the Claude Agent SDK
+AI pull request review for NCodeGroup repositories: a GitHub composite action with Claude and Copilot providers
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16752/badge)](https://www.bestpractices.dev/projects/16752)
 
 A set of narrow reviewers on Claude Haiku, chosen by path rules plus Claude Opus, with Opus merging their findings.
 Results go to review threads on the changed lines, a summary comment and a neutral "Code review" check run with
-annotations, and a trace artifact. The Bedrock key pays whenever Bedrock accepts it; without one, or when Bedrock
+annotations, and a trace artifact. By default, the Bedrock key pays whenever Bedrock accepts it; without one, or when Bedrock
 refuses or throttles it, the plan's API credits pay through keyless login, and a review that starts on Bedrock stays
 there ([ADR-1015](docs/decisions/1015-bedrock-is-the-primary-provider-when-its-key-works.md)). A review that starts on
 the Claude API because Bedrock was throttling its key, and whose credits run out partway, reruns the refused call on
@@ -15,9 +15,10 @@ Issues and discussion are welcome, and code is by invitation while the design se
 
 ## How a review runs
 
-The agents run on the Claude Agent SDK with no settings, hooks, MCP servers or CLAUDE.md from anywhere, only Read, Grep
+Claude agents run on the Claude Agent SDK with no settings, hooks, MCP servers or CLAUDE.md from anywhere, only Read, Grep
 and Glob, and a hook that refuses any path outside the pull request's checkout after resolving symlinks. Their
-environment holds no secret: model calls go through a localhost proxy that adds the credentials. The app's private key
+environment holds no secret: model calls go through a localhost proxy that adds the credentials. Copilot uses an isolated
+runtime with only checkout read, search and list tools; its runtime needs the Copilot token. The app's private key
 reaches only the steps that mint its token: one before the review, whose token only the acknowledgement uses, revoked by
 the acknowledgement and again by a step that always runs, both before the review step starts, and one after the agents
 exit. Each token can write check runs and pull request comments on the one repository under review, and neither is ever
@@ -58,22 +59,22 @@ the bot answers, the replies a re-review reads and the replies a finding's outco
 before the engine starts: a permission lookup there would let more people start a run that holds the model credentials.
 So a private organization member can't start a review that way; [Commands](#commands) says what they can do.
 
-Besides the reviewers, **rule checks** go through the rules the context stage picked for the pull request, twelve at a time, on Sonnet: each call checks its rules one by one against every part of the diff, searching the changed files for what the rule's check names. They report as `rule-check` and run on every review, outside the reviewer roster, so selection can't skip them. In the evals they caught about one more expected finding in 55, at about 70% more cost. `CODE_REVIEW_RULE_CHECKS=off` turns them off.
+Besides the reviewers, **rule checks** go through the rules the context stage picked for the pull request, twelve at a time, on Sonnet: each call checks its rules one by one against every part of the diff, searching the changed files for what the rule's check names. They report as `rule-check` and run on every review, outside the reviewer roster, so selection can't skip them. In the evals they caught about one more expected finding in 55, at about 70% more cost. `NCODE_REVIEW_RULE_CHECKS=off` turns them off.
 
 A rule in the learned guidance (`guidance/`) that came only from instruction files, such as C# conventions, carries their files as a tag, `` *Applies to:* `**/*.cs` ``, and reaches a review only when the pull request changes such a file, and in a diff reviewed in parts only the parts that change one. Rules without a tag apply to every file. `pnpm run train` writes the tags, and `pnpm run train -- --retag` rewrites them in the committed guidance from each rule's sources without calling a model.
 
 `api-compat` joins every review that changes a public or protected member of a public type in a C# file of a packed project, one with a `PublicAPI.Shipped.txt` beside its `.csproj` or `IsPackable` set to true, as the default branch has them. To tell which member a changed line is in, the engine reads the file at the head by its braces, with comments, strings and preprocessor lines masked out, not by its indentation, so unusual formatting doesn't misplace a change. A file whose braces don't balance, such as one whose `#if` branches each open a brace, can't be read that way, so every changed line in it counts as public and `api-compat` joins.
 
-Each model call has its own cost cap, and a whole review has a **cost ceiling** that guards against a runaway review only: $8 plus $4 for each part of the diff, so $12 for most pull requests and $32 for one reviewed in six parts, far above the $0.60 to $2.10 a normal review costs and the $6 to $7 of a 2 MB pull request. Once the calls so far reach it, the reviewer and rule-check calls that haven't started are skipped, each such reviewer shows `skipped: run budget` in the check run, synthesis still runs on what was found, verification calls that haven't started are skipped too, leaving their findings unverified, and the summary warns that the review is incomplete and doesn't approve. Shadow calls count toward it too, but the shadow-prompt twins start after every live reviewer call, and a skipped shadow reviewer doesn't make the review incomplete. To change it, set `CODE_REVIEW_MAX_RUN_USD` to a positive number of dollars in the calling job's `env`; any other value warns and keeps the default.
+On Bedrock and the Claude API, each model call has its own cost cap, and a whole review has a **cost ceiling** that guards against a runaway review only: $8 plus $4 for each part of the diff, so $12 for most pull requests and $32 for one reviewed in six parts, far above the $0.60 to $2.10 a normal review costs and the $6 to $7 of a 2 MB pull request. Once the calls so far reach it, the reviewer and rule-check calls that haven't started are skipped, each such reviewer shows `skipped: run budget` in the check run, synthesis still runs on what was found, verification calls that haven't started are skipped too, leaving their findings unverified, and the summary warns that the review is incomplete and doesn't approve. Shadow calls count toward it too, but the shadow-prompt twins start after every live reviewer call, and a skipped shadow reviewer doesn't make the review incomplete. To change it, set `NCODE_REVIEW_MAX_RUN_USD` to a positive number of dollars in the calling job's `env`; any other value warns and keeps the default. Copilot does not report dollar cost and these dollar caps do not apply to it; Copilot premium request usage is reported where available.
 
-**Verification** is on by default; `CODE_REVIEW_VERIFICATION=off` turns it off. It is a stage after synthesis: each blocker and should-fix it merged goes to a Sonnet call, or an Opus call for a deep review's sensitive files, with Read, Grep and Glob in the checkout, behind the same path guard as the reviewers, with its diff hunk and its reviewers' charters, a file's findings per call at up to $0.50 each ($1 on Opus). The call proves or refutes the finding with a concrete code path. A confirmed finding stays, with the path added to its evidence; a refuted one is dropped and listed in the check run under "Refuted by verification", with the reason, but only when the refutation cites a line of the checkout outside the lines the pull request adds, and never a blocker or a `security` finding: those, and a refutation that rests on the change's own lines, stay as a question one severity lower, with the refutation in the evidence; one it can neither prove nor refute stays as a question, one severity lower. Nits aren't verified. The summary, which synthesis wrote before verification, gets a sentence that names the findings verification refuted and dropped, and counts separately the ones it couldn't settle and the refuted ones it kept, both now questions one severity lower. Verification never makes a review an approval: a request for changes with no blocker or should-fix left becomes a comment, since a verifier misled by the change's own code can refute a real finding. A [re-review](#re-reviews)'s findings go through it too. Verification calls count toward the cost ceiling: once the run's spending reaches it, the calls that haven't started are skipped, but the ones already running finish, so a review can end past it, as with the reviewer calls. The calls show as `verification` in the check run's cost table and the trace records each one. The smoke evals of 2026-11-01 caught as much with it on as off, with 0 must-not flags either way, at 5 blockers and should-fixes against 7 and 8, for about 3% more ([#41](https://github.com/NCodeGroup/code-review/issues/41)).
+**Verification** is on by default; `NCODE_REVIEW_VERIFICATION=off` turns it off. It is a stage after synthesis: each blocker and should-fix it merged goes to a Sonnet call, or an Opus call for a deep review's sensitive files, with Read, Grep and Glob in the checkout, behind the same path guard as the reviewers, with its diff hunk and its reviewers' charters, a file's findings per call at up to $0.50 each ($1 on Opus). The call proves or refutes the finding with a concrete code path. A confirmed finding stays, with the path added to its evidence; a refuted one is dropped and listed in the check run under "Refuted by verification", with the reason, but only when the refutation cites a line of the checkout outside the lines the pull request adds, and never a blocker or a `security` finding: those, and a refutation that rests on the change's own lines, stay as a question one severity lower, with the refutation in the evidence; one it can neither prove nor refute stays as a question, one severity lower. Nits aren't verified. The summary, which synthesis wrote before verification, gets a sentence that names the findings verification refuted and dropped, and counts separately the ones it couldn't settle and the refuted ones it kept, both now questions one severity lower. Verification never makes a review an approval: a request for changes with no blocker or should-fix left becomes a comment, since a verifier misled by the change's own code can refute a real finding. A [re-review](#re-reviews)'s findings go through it too. Verification calls count toward the cost ceiling: once the run's spending reaches it, the calls that haven't started are skipped, but the ones already running finish, so a review can end past it, as with the reviewer calls. The calls show as `verification` in the check run's cost table and the trace records each one. The smoke evals of 2026-11-01 caught as much with it on as off, with 0 must-not flags either way, at 5 blockers and should-fixes against 7 and 8, for about 3% more ([#41](https://github.com/NCodeGroup/code-review/issues/41)).
 
 Most pull requests get the **standard** review above. Two kinds get another ([#42](https://github.com/NCodeGroup/code-review/issues/42)), named at the start of the summary and in the check run:
 
 - **Deep review (sensitive paths).** When a changed file that isn't generated matches a `sensitive:` glob in the repository's [settings](#repository-settings), the parts of the diff with such a file get `correctness` and `security`, added if selection didn't choose them, on Opus instead of Sonnet, and verification, when it's on, checks the findings in those files on Opus. The other parts of a large diff keep their usual models. In the evals, Opus reviewers caught four times what the all-Haiku baseline did, at about twice Sonnet's cost, so Opus is kept to the code a repository marks sensitive. The check run's Model column lists every model a reviewer ran on, so a reviewer whose parts differ shows more than one. Documentation in a sensitive folder makes the review deep too, not light.
 - **Light review (documentation only).** When every changed file is documentation, a `.md` or `.rst` file anywhere, `CHANGELOG.md` among them, a `.txt` file at the repository root or in a `doc/` or `docs/` folder, or an image other than an SVG, or a PDF, in a `doc/` or `docs/` folder, or is `.template-version` or `.copier-answers.yml`, as in a template update that changes only its Markdown, `hygiene` alone reviews it, on Haiku, and its findings are posted as it reported them, except one that says a changed file isn't changed, which no review posts: no context, selection, rule-check, synthesis or verification call. It costs a few cents instead of $0.60 to $2.10. A small code change still gets the standard review, and so does any other file, wherever it is: a script, a config file or a file with no extension in `docs/`, a git hook, a template's script or skill file that isn't Markdown, an SVG, which can carry script, wherever it is, a `.txt` file anywhere else, such as a fixture, a data input or a license list, a `PublicAPI.*.txt` listing, `CMakeLists.txt`, or a pip `requirements*.txt` or `constraints*.txt` file. Agent instructions such as `CLAUDE.md` and `.github/skills/` are Markdown, so they count as documentation; a repository that wants them reviewed closely lists them in `sensitive:`.
 
-`CODE_REVIEW_TIERS` overrides any reviewer's model in both, as it does in a standard review: `correctness=sonnet` keeps a deep review's `correctness` on Sonnet.
+`NCODE_REVIEW_TIERS` overrides any reviewer's model in both, as it does in a standard review: `correctness=sonnet` keeps a deep review's `correctness` on Sonnet.
 
 ### Shadow reviewers and prompts
 
@@ -90,11 +91,11 @@ shadow: true
 A shadow reviewer is chosen and runs like any other, but its findings go only to the trace and to a collapsed
 "Shadow findings (not posted)" section of the check run. They aren't given to synthesis or verification, posted as threads, shown in
 the summary comment or the annotations, or counted in the verdict. For an experiment, set
-`CODE_REVIEW_SHADOW=performance,tests` in the review job's `env:` to put those reviewers in shadow too; `rule-check`
+`NCODE_REVIEW_SHADOW=performance,tests` in the review job's `env:` to put those reviewers in shadow too; `rule-check`
 works as a name. A name that matches no reviewer is a warning in the check run.
 
 A shadow prompt, `prompts/<name>.shadow.md` beside `specialist`, `selection`, `synthesis` or `rule-check`, runs
-alongside the live prompt with the same input on a share of reviews set by `CODE_REVIEW_SHADOW_RATE`, from `0` (the
+alongside the live prompt with the same input on a share of reviews set by `NCODE_REVIEW_SHADOW_RATE`, from `0` (the
 default: never) to `1` (every review). The sample is picked from the pull request's number and head commit, so the
 same commit is always sampled the same way. Both outputs go to the trace (`trace.json`, under `shadow.prompts`); the
 shadow output is never posted, and the check run's shadow section only names the prompts that ran and their cost. A
@@ -105,6 +106,40 @@ A [re-review](#re-reviews) runs only its own reviewers and prompt, so it runs no
 ## Using it
 
 To set NCode Review up for an organization or a repository, follow [docs/setup.md](docs/setup.md), the runbook that orders these steps; this README is their reference.
+
+### Choose the AI provider
+
+The v1.7.0 pin in the workflow example does not support the provider integration below. Before its first release, use a
+full commit SHA containing the integration only in an isolated pilot; afterward, pin a release that includes it.
+The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
+
+| Name | Where to configure it | Purpose |
+|---|---|---|
+| `NCODE_REVIEW_PROVIDER` | Environment variable on the review action step | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock first, then Anthropic; it does not select Copilot. |
+| `NCODE_REVIEW_BEDROCK_API_KEY` | GitHub Actions secret | Bedrock API key for `bedrock` or Bedrock-first `auto`. |
+| `NCODE_REVIEW_COPILOT_TOKEN` | GitHub Actions secret | Personal token with **Copilot Requests: read** for `copilot`. |
+| `NCODE_REVIEW_ANTHROPIC_API_KEY` | GitHub Actions secret | Optional Anthropic API key for `anthropic` or the Anthropic path in `auto`; without it, configure workload identity federation. |
+
+Create only the provider secrets needed, with access limited to the intended repositories. GitHub secrets are not
+automatically environment variables: pass each secret to its action input. For example, on the **existing review
+action step**, a Copilot pilot uses:
+
+```yaml
+env:
+  NCODE_REVIEW_PROVIDER: copilot
+with:
+  app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
+  copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+```
+
+For Bedrock, use `NCODE_REVIEW_PROVIDER: bedrock` and `bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY }}`;
+for an Anthropic API key, use `NCODE_REVIEW_PROVIDER: anthropic` and
+`anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}`. Keep the existing action inputs, triggers, and job
+permissions. Explicit providers fail rather than switch when their credential is missing or refused. To return to
+Bedrock, select `bedrock` and pass its key, or select `auto` for the existing Bedrock-first behavior.
+
+See [Configure the AI provider](docs/setup.md#16-configure-the-ai-provider) for provisioning, migration and pilot
+checks. Copilot consumes the token owner's premium requests; the bot's USD limits do not apply to Copilot.
 
 ```yaml
 name: Code review
@@ -153,7 +188,7 @@ jobs:
       - uses: NCodeGroup/code-review@c88c378ad166b57027bf504526e09585e727c33c # v1.7.0
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
-          bedrock-api-key: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
           # A review that leaves no blocker or should-fix finding open approves the pull request.
           approve: true
           # The NCode Review Approver submits the approval, so it meets the ruleset's required approval; the key is a
@@ -227,7 +262,9 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | Input | Required | Default | What it is |
 |---|---|---|---|
 | `app-private-key` | yes | none | The NCode Review app's private key (the `NCODE_REVIEW_APP_PRIVATE_KEY` organization secret). |
-| `bedrock-api-key` | no | `''` | The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (`AWS_BEARER_TOKEN_BEDROCK`). |
+| `bedrock-api-key` | no | `''` | The Bedrock API key (`NCODE_REVIEW_BEDROCK_API_KEY`, with `AWS_BEARER_TOKEN_BEDROCK` as a legacy secret). In `auto` mode, Anthropic is tried when the key is missing, refused or throttled; explicit `bedrock` mode fails instead. |
+| `copilot-token` | no | `''` | Fine-grained personal access token with Copilot Requests permission, for the Copilot provider. |
+| `anthropic-api-key` | no | `''` | Anthropic API key, used instead of the federated login when supplied. |
 | `pr-path` | no | `pr` | Where the pull request's head is read, relative to the workspace. |
 | `base-path` | no | `base` | Where the default branch is checked out, relative to the workspace. |
 | `github-token` | no | `${{ github.token }}` | A read-only token the engine reads the pull request, its issues and its comments with. |
@@ -241,6 +278,32 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | `approver-client-id` | no | `Iv23liDPFX1K6NjGIr9i` | The NCode Review Approver app's client ID. |
 | `review-forks` | no | `false` | Reviews a pull request from a fork when it opens or reopens as ready for review, when it's marked ready, and on a writer's `/review`; never a fork's draft automatically, and never as an approval. See [Pull requests from forks](#pull-requests-from-forks). |
 
+Set `NCODE_REVIEW_PROVIDER` on the calling action step to `auto` (the default), `bedrock`, `anthropic` or `copilot`.
+`auto` (also used for an empty or whitespace-only value) retains the Bedrock-first behavior described above. An explicit provider does not fall back to another one;
+a missing or refused credential fails the run. `anthropic` uses an API key if supplied, otherwise its existing
+federated login. For a Copilot pilot, add these to the existing action step:
+
+```yaml
+env:
+  NCODE_REVIEW_PROVIDER: copilot
+with:
+  copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+```
+
+The token must belong to a user with Copilot access and have the fine-grained **Copilot Requests: read** account
+permission. The equivalent environment variables `NCODE_REVIEW_BEDROCK_API_KEY`, `NCODE_REVIEW_ANTHROPIC_API_KEY` and
+`NCODE_REVIEW_COPILOT_TOKEN` may be supplied instead of the respective inputs; a nonempty input takes precedence.
+The former `CODE_REVIEW_*` environment names remain supported; a present `NCODE_REVIEW_*` value wins, even when
+empty. The Bedrock alias is `CODE_REVIEW_BEDROCK_KEY`. For action credential inputs, nonempty inputs win, followed by
+nonempty canonical and legacy environment values. GitHub secrets are separate from environment variables: create
+`NCODE_REVIEW_BEDROCK_API_KEY` and `NCODE_REVIEW_COPILOT_TOKEN` with the same intended repository visibility as the
+old secrets. GitHub cannot reveal or rename existing secret values, so keep `AWS_BEARER_TOKEN_BEDROCK` available until
+every existing caller has migrated. The separate `COPILOT_PILOT_TOKEN` is used by the pilot workflow, not this action.
+Prefer the inputs: environment variables set on the calling action step are inherited by its other composite steps too.
+Copilot checkout file reads currently require a Linux runner. Switch a pilot back to
+`bedrock` or `auto` without removing the Bedrock credential. Copilot premium requests are charged under the token
+owner's entitlement; the existing USD spending limits do not limit them.
+
 The action has no outputs. A caller needs:
 
 - the triggers `pull_request_target`, with the types `opened, reopened, ready_for_review, closed`, plus `synchronize`
@@ -248,7 +311,7 @@ The action has no outputs. A caller needs:
   with the type `created`;
 - a `review` job with `environment: code-review`, the permissions `id-token: write`, `contents: read`, `issues: read`
   and `pull-requests: read`, the default branch checked out into `base` with `persist-credentials: false`, and the
-  secrets `NCODE_REVIEW_APP_PRIVATE_KEY` and `AWS_BEARER_TOKEN_BEDROCK`, plus, to approve as the NCode Review
+  secrets `NCODE_REVIEW_APP_PRIVATE_KEY` and `NCODE_REVIEW_BEDROCK_API_KEY` (or its legacy fallback), plus, to approve as the NCode Review
   Approver, the `code-review` environment's secret `NCODE_REVIEW_APPROVER_PRIVATE_KEY`;
 - an `outcomes` job with no environment, the permissions `contents: read` and `pull-requests: read`, no checkout, and
   the secret `NCODE_REVIEW_APP_PRIVATE_KEY`;
@@ -571,8 +634,8 @@ of review converge:
 - `correctness` reviews them, and `security` too when what changed since the last review touches a file
   [`sensitive:`](#repository-settings) names or code the selection floor gives to `security` (a path with `auth`,
   `token`, `crypt` and the like in it). Both run on Sonnet unless [`tiers:`](#repository-settings) or
-  `CODE_REVIEW_TIERS` names another model, except that a change to a `sensitive:` file makes the re-review deep: both
-  run on Opus, unless `CODE_REVIEW_TIERS` names them, and verification, when it's on, checks the findings in sensitive
+  `NCODE_REVIEW_TIERS` names another model, except that a change to a `sensitive:` file makes the re-review deep: both
+  run on Opus, unless `NCODE_REVIEW_TIERS` names them, and verification, when it's on, checks the findings in sensitive
   files on Opus. A re-review is never light. Each reviewer gets the earlier findings and the replies in their threads
   (from people with write access) and checks each unresolved finding against the code now (fixed, still open, or
   answered); when they disagree, still open counts over answered, and answered over fixed. It doesn't raise again what
@@ -628,7 +691,7 @@ with the copy already on the default branch, and the edit itself is reviewed lik
   - `tiers:` each reviewer's model, `haiku`, `sonnet` or `opus`, over the engine's defaults. A project reviewer runs
     on `haiku`, like the engine's `hygiene` and `tests`, unless `tiers:` names it. A name that matches no reviewer on
     the roster, engine or project, is a warning in the check run. `security` runs on `sonnet` at least: a lower tier
-    is raised to `sonnet`, with a warning. `CODE_REVIEW_TIERS`, the calling workflow's override, isn't held to that.
+    is raised to `sonnet`, with a warning. `NCODE_REVIEW_TIERS`, the calling workflow's override, isn't held to that.
 - `guidance.md`: the project's own review rules, in the format of `.github/instructions/*.instructions.md`. They join
   the rules the context stage picks from, for every file unless an `applyTo:` frontmatter narrows them.
 - `reviewers/*.md`: the project's own reviewers, in the format of [`reviewers/*.md`](reviewers), named with lowercase
@@ -687,9 +750,10 @@ Every reviewer, `api-compat` among them, then gets `docs/api-compatibility.md` i
 
 ## Opting a repository in
 
-The review's two keys are organization secrets, stored once and visible only to the repositories that opted in:
-`NCODE_REVIEW_APP_PRIVATE_KEY` (the NCode Review app's private key) and `AWS_BEARER_TOKEN_BEDROCK` (the Bedrock API
-key). Anthropic needs no secret, because the workflow logs in through workload identity federation. Reading,
+The default review's two keys are organization secrets, stored once and visible only to the repositories that opted in:
+`NCODE_REVIEW_APP_PRIVATE_KEY` (the NCode Review app's private key) and `NCODE_REVIEW_BEDROCK_API_KEY` (the Bedrock API
+key). Anthropic's federated login needs no API-key secret; Copilot and optional Anthropic API-key access use the
+secrets in [Choose the AI provider](#choose-the-ai-provider). Reading,
 setting and changing which repositories can read organization secrets needs gh's `admin:org` scope:
 `gh auth refresh -h github.com -s admin:org`.
 
@@ -710,17 +774,21 @@ pwsh -File .\tools\Enable-CodeReview.ps1 -Repo identity-platform,Identity
 # Store the NCode Review Approver's key in each repository's code-review environment, and add it to the approver's installation.
 .\tools\Enable-CodeReview.ps1 -Repo identity-platform -ApproverPrivateKeyPath <path to the NCode Review Approver .pem>
 
-# Set or replace the app key, or the Bedrock key (from AWS_BEARER_TOKEN_BEDROCK, or a hidden prompt).
+# Set or replace the app key, or the Bedrock key (from NCODE_REVIEW_BEDROCK_API_KEY, or a hidden prompt).
 .\tools\Enable-CodeReview.ps1 -AppPrivateKeyPath <path to the NCode Review .pem>
 .\tools\Enable-CodeReview.ps1 -UpdateBedrockKey
 ```
+
+The onboarding script grants access to both Bedrock secrets when present. Rotating a key updates the legacy secret if
+it exists and creates or updates the canonical secret; legacy-only installations are not silently migrated because
+GitHub does not expose their values.
 
 The `code-review` environment holds no secrets. Anthropic's federation rule trusts only jobs in it, so only
 default-branch jobs get an Anthropic token. `-WhatIf` shows what would change.
 
 ## Training
 
-`pnpm run train` (`training/run.ts`) teaches the bot rules for every NCodeGroup repository. It reads a repository's accepted decision records, its instruction files and the coding conventions in `AGENTS.md`, its review prompts and `docs/`, the maintainer's review comments, and the bot's own findings that the maintainer answered, with the replies and whether each finding was fixed or declined, plus `training/sources/`. A declined finding with a lasting reason teaches what not to report, and a fixed one teaches the rule it enforced. Only the maintainer's replies count. Opus extracts rules into `training/extracted/` and generalizes them by topic into `guidance/`, following `training/feedback.md`. The rules from an instruction file carry its scope, such as production code or test projects. A rerun reuses unchanged extractions, deletes those of sources the repository no longer has (unless `--only` narrows the sources), and finds the repository's folder ignoring case. It runs on Bedrock with `AWS_BEARER_TOKEN_BEDROCK`, and the regenerated guidance is reviewed in a pull request; this repository's own reviews skip `training/extracted/` (`.github/code-review/config.yml`), so the review reads `guidance/` ([ADR-1005](docs/decisions/1005-training-learns-from-the-bots-findings-as-the-maintainer-answered-them.md)).
+`pnpm run train` (`training/run.ts`) teaches the bot rules for every NCodeGroup repository. It reads a repository's accepted decision records, its instruction files and the coding conventions in `AGENTS.md`, its review prompts and `docs/`, the maintainer's review comments, and the bot's own findings that the maintainer answered, with the replies and whether each finding was fixed or declined, plus `training/sources/`. A declined finding with a lasting reason teaches what not to report, and a fixed one teaches the rule it enforced. Only the maintainer's replies count. Opus extracts rules into `training/extracted/` and generalizes them by topic into `guidance/`, following `training/feedback.md`. The rules from an instruction file carry its scope, such as production code or test projects. A rerun reuses unchanged extractions, deletes those of sources the repository no longer has (unless `--only` narrows the sources), and finds the repository's folder ignoring case. It runs on Bedrock with `NCODE_REVIEW_BEDROCK_API_KEY`, and the regenerated guidance is reviewed in a pull request; this repository's own reviews skip `training/extracted/` (`.github/code-review/config.yml`), so the review reads `guidance/` ([ADR-1005](docs/decisions/1005-training-learns-from-the-bots-findings-as-the-maintainer-answered-them.md)).
 
 `--list` counts each repository's sources without a model call:
 
@@ -738,13 +806,13 @@ Behind an HTTPS proxy, such as a Claude Code cloud session's, set `NODE_USE_ENV_
 
 ## Evals
 
-`node evals/run.ts` replays the cases in `evals/cases.json` (real pull requests from NCodeGroup repositories with the findings a maintainer expected and the ones that must not appear) through the whole pipeline on Bedrock, and a Sonnet judge compares what the reviewers posted with what was expected. A concern with a `minSeverity` counts only when a finding raises it at that severity or above, so a case can expect a should-fix, or allow a concern as a nit but not as a should-fix. A full run of the first 16 cases cost about $30 without rule checks and $52 with them. It needs `AWS_BEARER_TOKEN_BEDROCK` and, for the checkout of each case, `gh`.
+`node evals/run.ts` replays the cases in `evals/cases.json` (real pull requests from NCodeGroup repositories with the findings a maintainer expected and the ones that must not appear) through the whole pipeline on Bedrock, and a Sonnet judge compares what the reviewers posted with what was expected. A concern with a `minSeverity` counts only when a finding raises it at that severity or above, so a case can expect a should-fix, or allow a concern as a nit but not as a should-fix. A full run of the first 16 cases cost about $30 without rule checks and $52 with them. It needs `NCODE_REVIEW_BEDROCK_API_KEY` and, for the checkout of each case, `gh`.
 
 The cases come from review comments the learned guidance has read too, so the evals use **held-out guidance** by default: `guidance-holdout/`, built by `pnpm run train -- --generalize-only --holdout-only`, which leaves out the review comments on the cases' pull requests and the decision records they cite. A catch then shows what the bot learned in general, not the answer to that case. `--guidance full` uses the production `guidance/` instead, which scores about twice as high on these cases for that reason. `guidance-holdout/` is derived, so it is ignored by Git; build it once.
 
-`CODE_REVIEW_RULE_CHECKS=off` turns off the rule checks ([How a review runs](#how-a-review-runs)) to measure what they add. `CODE_REVIEW_VERIFICATION=off` turns verification off; the report counts the blockers and should-fixes posted, and the findings verification refuted, to compare with it off. `CODE_REVIEW_TIERS=synthesis=sonnet` runs synthesis on Sonnet instead of Opus, and `CODE_REVIEW_SYNTHESIS_EFFORT` (`low`, `medium`, `high`, `xhigh` or `max`) sets its effort, for measuring synthesis's cost against its quality. Run each setup at least twice: a run of the first 16 cases varies by about 2 of their 55 expected findings.
+`NCODE_REVIEW_RULE_CHECKS=off` turns off the rule checks ([How a review runs](#how-a-review-runs)) to measure what they add. `NCODE_REVIEW_VERIFICATION=off` turns verification off; the report counts the blockers and should-fixes posted, and the findings verification refuted, to compare with it off. `NCODE_REVIEW_TIERS=synthesis=sonnet` runs synthesis on Sonnet instead of Opus, and `NCODE_REVIEW_SYNTHESIS_EFFORT` (`low`, `medium`, `high`, `xhigh` or `max`) sets its effort, for measuring synthesis's cost against its quality. Run each setup at least twice: a run of the first 16 cases varies by about 2 of their 55 expected findings.
 
-Shadow reviewers ([Shadow reviewers and prompts](#shadow-reviewers-and-prompts)) are scored on their own: `--shadow performance` (or `CODE_REVIEW_SHADOW`) runs `performance` in shadow, and the report gives its catches, must-not violations and findings apart from the live reviewers', whose scores never include them. Precision counts only posted findings, so never theirs; the review's cost includes their calls.
+Shadow reviewers ([Shadow reviewers and prompts](#shadow-reviewers-and-prompts)) are scored on their own: `--shadow performance` (or `NCODE_REVIEW_SHADOW`) runs `performance` in shadow, and the report gives its catches, must-not violations and findings apart from the live reviewers', whose scores never include them. Precision counts only posted findings, so never theirs; the review's cost includes their calls.
 
 A case with a `reviewed` head is a [re-review](#re-reviews): it carries the findings earlier reviews posted, with their replies, as `earlier`, and `mergeIntoHead` merges a base branch commit into the head first, as `/ship-plan` does. Besides its must-not-flag concerns, a re-review case counts a violation for each finding it posts below should-fix or off the lines changed since its reviewed head, such as code the merge brought in. `re-review-declined-trigger` ([#29](https://github.com/NCodeGroup/code-review/pull/29)), `re-review-merge-of-main` ([#30](https://github.com/NCodeGroup/code-review/pull/30), with main merged in), `re-review-security-floor` ([#71](https://github.com/NCodeGroup/code-review/pull/71), a change to `src/claims.ts`, which the selection floor gives to `security`) and `re-review-sensitive-path` ([#19](https://github.com/NCodeGroup/code-review/pull/19), a change to `src/fetch-head.ts`, which the case's `sensitive` marks, so the re-review goes deep on Opus) are the four. A case's `sensitive` stands in for `config.yml`'s, for a repository that sets none. `--subset re-review` runs just them, and the output has each one's cost (`costUsd`, `reviewCostUsd`).
 
@@ -765,9 +833,9 @@ gh run download <run id> -n smoke-eval -D evals/out/smoke
 Copy-Item evals/out/smoke/proposed-baseline-smoke.json evals/baseline-smoke.json
 ```
 
-**Eval workflow.** The [Eval](.github/workflows/eval.yml) workflow runs a named subset by hand from `main` (`gh workflow run eval.yml -f subset=re-review -f verification=on`), in the `code-review` environment with the organization's Bedrock key, so no local key is needed. Its inputs are `subset` (`smoke`, `re-review` or `declined`), `verification` (`on` by default), `tiers` (`CODE_REVIEW_TIERS`), `synthesis-effort`, `runs` (1 or 2) and `max-cost` per run ($5, $10 or $25). It always uses the production guidance and `--precision off`. Each run's summary goes to the job summary, and `evals/out` is uploaded as `eval-<run id>` after the same secret scan as the smoke eval. Compare runs with `pnpm run eval:compare` after `gh run download <run id> -n eval-<run id> -D evals/out/<name>`.
+**Eval workflow.** The [Eval](.github/workflows/eval.yml) workflow runs a named subset by hand from `main` (`gh workflow run eval.yml -f subset=re-review -f verification=on`), in the `code-review` environment with the organization's Bedrock key, so no local key is needed. Its inputs are `subset` (`smoke`, `re-review` or `declined`), `verification` (`on` by default), `tiers` (`NCODE_REVIEW_TIERS`), `synthesis-effort`, `runs` (1 or 2) and `max-cost` per run ($5, $10 or $25). It always uses the production guidance and `--precision off`. Each run's summary goes to the job summary, and `evals/out` is uploaded as `eval-<run id>` after the same secret scan as the smoke eval. Compare runs with `pnpm run eval:compare` after `gh run download <run id> -n eval-<run id> -D evals/out/<name>`.
 
-**Results, 2026-11-01.** On the smoke subset with the production guidance and `--precision off`, two runs each, verification off ([41278266855](https://github.com/NCodeGroup/code-review/actions/runs/41278266855), [41280733222](https://github.com/NCodeGroup/code-review/actions/runs/41280733222)) caught 2 of 3 and 2 of 3 expected findings, with 0 must-not flags, 7 and 8 blockers and should-fixes, and $4.14 and $4.04; with it on ([41278712152](https://github.com/NCodeGroup/code-review/actions/runs/41278712152), [41280198652](https://github.com/NCodeGroup/code-review/actions/runs/41280198652)) it caught 2 of 3 and 2 of 3, with 0 must-not flags, 5 and 5 blockers and should-fixes, and $4.21 and $4.16, of which the verification calls were $0.14, about 3%, so verification is on by default ([#41](https://github.com/NCodeGroup/code-review/issues/41)); this departs from that issue's held-out full-set protocol for cost, since the smoke subset is the gate the repository runs on every prompt change. Synthesis on Sonnet ([41279253481](https://github.com/NCodeGroup/code-review/actions/runs/41279253481)) caught the same 2 of 3 with 0 must-not flags at half synthesis's cost ($0.42 against $0.89 for the 4 cases) and 45% less time (68 s against 122 s), but posted 12 blockers and should-fixes against Opus's 7 and 8, which the autopilot would act on; `CODE_REVIEW_SYNTHESIS_EFFORT=medium` ([41279660175](https://github.com/NCodeGroup/code-review/actions/runs/41279660175)) saved nothing ($0.95, 134 s, 8 blockers and should-fixes), so synthesis stays on Opus at the SDK's default effort ([#135](https://github.com/NCodeGroup/code-review/issues/135)). The re-review subset (4 cases) cost $0.45 with verification off ([41278561619](https://github.com/NCodeGroup/code-review/actions/runs/41278561619)): $0.02 for `re-review-declined-trigger`, $0.07 for `re-review-merge-of-main`, $0.10 for `re-review-security-floor` and $0.26 for `re-review-sensitive-path`, the deep one on Opus; and $0.12 with it on ([41278639968](https://github.com/NCodeGroup/code-review/actions/runs/41278639968)), with the prompt cache warm: $0.006, $0.005, $0.022 and $0.090. Neither run posted a finding, so nothing was verified; both had 0 must-not flags and both missed `re-review-sensitive-path`'s expected concern ([#123](https://github.com/NCodeGroup/code-review/issues/123)). The log counted 0 merged and 0 `near` findings, so `mergeOverlapping` doesn't merge `near` ones and stays as it is. The runs cost $24.83 in all.
+**Results, 2026-11-01.** On the smoke subset with the production guidance and `--precision off`, two runs each, verification off ([41278266855](https://github.com/NCodeGroup/code-review/actions/runs/41278266855), [41280733222](https://github.com/NCodeGroup/code-review/actions/runs/41280733222)) caught 2 of 3 and 2 of 3 expected findings, with 0 must-not flags, 7 and 8 blockers and should-fixes, and $4.14 and $4.04; with it on ([41278712152](https://github.com/NCodeGroup/code-review/actions/runs/41278712152), [41280198652](https://github.com/NCodeGroup/code-review/actions/runs/41280198652)) it caught 2 of 3 and 2 of 3, with 0 must-not flags, 5 and 5 blockers and should-fixes, and $4.21 and $4.16, of which the verification calls were $0.14, about 3%, so verification is on by default ([#41](https://github.com/NCodeGroup/code-review/issues/41)); this departs from that issue's held-out full-set protocol for cost, since the smoke subset is the gate the repository runs on every prompt change. Synthesis on Sonnet ([41279253481](https://github.com/NCodeGroup/code-review/actions/runs/41279253481)) caught the same 2 of 3 with 0 must-not flags at half synthesis's cost ($0.42 against $0.89 for the 4 cases) and 45% less time (68 s against 122 s), but posted 12 blockers and should-fixes against Opus's 7 and 8, which the autopilot would act on; `NCODE_REVIEW_SYNTHESIS_EFFORT=medium` ([41279660175](https://github.com/NCodeGroup/code-review/actions/runs/41279660175)) saved nothing ($0.95, 134 s, 8 blockers and should-fixes), so synthesis stays on Opus at the SDK's default effort ([#135](https://github.com/NCodeGroup/code-review/issues/135)). The re-review subset (4 cases) cost $0.45 with verification off ([41278561619](https://github.com/NCodeGroup/code-review/actions/runs/41278561619)): $0.02 for `re-review-declined-trigger`, $0.07 for `re-review-merge-of-main`, $0.10 for `re-review-security-floor` and $0.26 for `re-review-sensitive-path`, the deep one on Opus; and $0.12 with it on ([41278639968](https://github.com/NCodeGroup/code-review/actions/runs/41278639968)), with the prompt cache warm: $0.006, $0.005, $0.022 and $0.090. Neither run posted a finding, so nothing was verified; both had 0 must-not flags and both missed `re-review-sensitive-path`'s expected concern ([#123](https://github.com/NCodeGroup/code-review/issues/123)). The log counted 0 merged and 0 `near` findings, so `mergeOverlapping` doesn't merge `near` ones and stays as it is. The runs cost $24.83 in all.
 
 **Results, 2026-11-26.** The declined subset ran once from `main` at 0203938 in the Eval workflow, with the production guidance, `--precision off`, verification on and a `max-cost` of $10 ([45907907288](https://github.com/NCodeGroup/code-review/actions/runs/45907907288)). It had 0 must-not violations: none of its 13 findings raised a declined concern, at any severity. The review cost $4.91 in all, $4.95 with the judges: `declined-test-project-rules` had 0 violations at $1.84, with 10 findings (1 should-fix and 9 nits); `declined-pre-release-compatibility` 0 at $2.17, with 2 nits; `declined-renumber-only-line` 0 at $0.31, with no finding; and `declined-other-repository-changelog` 0 at $0.58, with 1 should-fix. Verification refuted neither of the 2 should-fixes. A later change to `prompts/specialist.md` compares its declined run with this one ([#247](https://github.com/NCodeGroup/code-review/issues/247)).
 

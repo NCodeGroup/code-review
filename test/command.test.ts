@@ -99,7 +99,8 @@ test("the caller's concurrency group puts only a first line of /review in the pu
     (parse(text) as { jobs: { review: { concurrency: { group: string } } } }).jobs.review.concurrency.group;
   const workflow = readFileSync(new URL('../.github/workflows/code-review.yml', import.meta.url), 'utf8');
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const callerStart = readme.indexOf('```yaml\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
+  const callerStart =
+    readme.indexOf('```yaml\nname: Code review\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
   const caller = readme.slice(callerStart, readme.indexOf('\n```', callerStart));
   assert.equal(groupOf(workflow), group);
   assert.equal(groupOf(caller), group);
@@ -153,7 +154,8 @@ test("the README's caller has this repository's review job if: and triggers", ()
     readFileSync(new URL('../.github/workflows/code-review.yml', import.meta.url), 'utf8'),
   ) as Caller;
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const callerStart = readme.indexOf('```yaml\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
+  const callerStart =
+    readme.indexOf('```yaml\nname: Code review\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
   const caller = parse(readme.slice(callerStart, readme.indexOf('\n```', callerStart))) as Caller;
   assert.equal(caller.jobs.review.if, workflow.jobs.review.if);
   assert.deepEqual(caller.on.pull_request_target.types, workflow.on.pull_request_target.types);
@@ -165,7 +167,8 @@ test("this repository's workflow and the README's caller turn fork reviews on", 
   type Caller = { jobs: { review: Job; outcomes: Job } };
   const workflowText = readFileSync(new URL('../.github/workflows/code-review.yml', import.meta.url), 'utf8');
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const callerStart = readme.indexOf('```yaml\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
+  const callerStart =
+    readme.indexOf('```yaml\nname: Code review\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
   const callerText = readme.slice(callerStart, readme.indexOf('\n```', callerStart));
   for (const [label, text] of [
     ['workflow', workflowText],

@@ -115,6 +115,7 @@ const finding = (title: string, severity: Finding['severity'] = 'should-fix'): F
 });
 
 interface CappedOptions {
+  provider?: AgentRun['provider'];
   parts?: number;
   // What each call costs, by role. By default each reviewer call costs $7, so the first two (one per model, run
   // together) pass the default $12 ceiling for one part and every later reviewer call is skipped.
@@ -143,6 +144,7 @@ const ceilingEnv = [
 ];
 
 async function cappedReview({
+  provider = 'bedrock',
   parts = 1,
   cost = (role) => (role.startsWith('reviewer:') ? 7 : 0.1),
   findings = (role) => [finding(role)],
@@ -191,7 +193,7 @@ async function cappedReview({
   const logs: string[] = [];
   try {
     const result = await review({
-      run: { provider: 'bedrock', proxyUrl: 'http://127.0.0.1:1' },
+      run: { provider, proxyUrl: 'http://127.0.0.1:1' },
       gathered: { ...gathered, reviewRules, chunks: Array(parts).fill(diff) },
       charters,
       log: (line) => logs.push(line),
@@ -238,9 +240,20 @@ test('verification calls are skipped once the cost ceiling is reached, and their
   );
 });
 
+test('Copilot runs reviewers and verification even when recorded dollar totals exceed the ceiling', async () => {
+  const { result, roles } = await cappedReview({ provider: 'copilot', verification: true });
+  assert.equal(roles.filter((role) => role.startsWith('reviewer:')).length, 6);
+  assert.ok(roles.includes('verification'));
+  assert.ok(result.reviewers.every((reviewer) => reviewer.status === 'ran'));
+  assert.ok(result.verification.length > 0);
+  assert.ok(result.verification.every((call) => call.costUsd === null && !call.skipped));
+  assert.doesNotMatch(result.summary, /cost ceiling/);
+});
+
 test('the check run marks a reviewer the cost ceiling skipped as skipped: run budget', async () => {
   const { result } = await cappedReview();
   const text = checkText({
+    provider: 'bedrock',
     findings: [],
     dropped: [],
     calls: result.calls,

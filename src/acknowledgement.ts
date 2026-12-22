@@ -22,7 +22,7 @@
 import { acknowledge, decisionOutputs, ignoredOutputs, isSha } from './checks.ts';
 import { decideReview, ignoredCommentId, type CommentEvent } from './command.ts';
 import { errorText, readIssueComments } from './comments.ts';
-import { required } from './env.ts';
+import { envValue, required } from './env.ts';
 import { fetchPullRequest, GitHubError, runUrl, type Api, type PullRequestRef } from './github.ts';
 import { writeLog } from './log.ts';
 import { newestReviewedHead } from './results.ts';
@@ -71,9 +71,9 @@ export async function postAcknowledgement(
 ): Promise<void> {
   const log = io.log ?? writeLog;
   try {
-    const headSha = env['CODE_REVIEW_HEAD_SHA'];
-    if (!isSha(headSha)) throw new Error('CODE_REVIEW_HEAD_SHA is not a commit SHA.');
-    const commentId = Number(env['CODE_REVIEW_COMMENT_ID'] || NaN);
+    const headSha = envValue('CODE_REVIEW_HEAD_SHA', env);
+    if (!isSha(headSha)) throw new Error('NCODE_REVIEW_HEAD_SHA is not a commit SHA.');
+    const commentId = Number(envValue('CODE_REVIEW_COMMENT_ID', env) || NaN);
     const detailsUrl = runUrl(env);
     const id = await acknowledge(
       api,
@@ -98,9 +98,9 @@ export async function reactToIgnoredComment(
   log: (line: string) => void = writeLog,
 ): Promise<void> {
   try {
-    const commentId = Number(env['CODE_REVIEW_COMMENT_ID'] || NaN);
+    const commentId = Number(envValue('CODE_REVIEW_COMMENT_ID', env) || NaN);
     if (!Number.isSafeInteger(commentId) || commentId <= 0)
-      throw new Error('CODE_REVIEW_COMMENT_ID is not a comment id.');
+      throw new Error('NCODE_REVIEW_COMMENT_ID is not a comment id.');
     await api('POST', `/repos/${required('GITHUB_REPOSITORY', env)}/issues/comments/${commentId}/reactions`, {
       content: 'confused',
     });

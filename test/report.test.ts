@@ -458,9 +458,47 @@ test("the issue body has the totals with the previous month's change, a table pe
   assert.match(body, /^\| tests \| 2 \| 0 \| 1 \| 0 \| 1 \| 0% \| — \|$/m);
   assert.match(body, /^\| \(unattributed\) \| 1 \| 0 \| 0 \| 1 \| 0 \| — \| — \|$/m);
   assert.match(body, /^\| NCodeGroup\/b \| 2 \| 2 \| 2\.0 \| 0 \| 1 \| 0 \| 1 \| 0% \| — \| \$4\.00 \|$/m);
-  assert.match(body, /1 review from before summaries recorded their cost is left out of it\./);
+  assert.match(body, /1 review without a recorded dollar cost is left out of the dollar totals\./);
   assert.match(body, /^- NCodeGroup\/c#4 is left out: boom\.$/m);
   assert.deepEqual(parseReportMarker(body), data);
+});
+
+test('a Copilot review with unknown dollar cost does not hide a prior known cost', async () => {
+  const github = new FakeGitHub();
+  const copilot = reviewMarker({
+    headSha: sha('b'),
+    provider: 'copilot',
+    costUsd: null,
+    synthesisModel: '',
+    reviewers: [],
+  });
+  github.comments.set('NCodeGroup/a#7', [bot([summaryMarker, review(sha('a'), 'bedrock', 1.5), copilot].join('\n'))]);
+  const pull = await readPull(githubApi('t', github.fetch), 'NCodeGroup/a', 7);
+  assert.deepEqual(pull?.reviews, [{ provider: 'bedrock', costUsd: 1.5 }]);
+  assert.equal(pull?.unknownCost, 1);
+});
+
+test('a malformed USD marker uses a matching visible cost but a Copilot marker does not', async () => {
+  const github = new FakeGitHub();
+  const visible =
+    '<sub>Trial: findings are posted as review threads and in the check run. $0.80 on Amazon Bedrock, 75s, at bbbbbbb.';
+  const malformed = '<!-- ncode-review:review {"head":"b","provider":"bedrock","costUsd":"bad"} -->';
+  const copilot = reviewMarker({
+    headSha: sha('c'),
+    provider: 'copilot',
+    costUsd: null,
+    synthesisModel: '',
+    reviewers: [],
+  });
+  github.comments.set('NCodeGroup/a#70', [bot([summaryMarker, malformed, visible].join('\n'))]);
+  github.comments.set('NCodeGroup/a#71', [bot([summaryMarker, copilot, visible].join('\n'))]);
+  const api = githubApi('t', github.fetch);
+  const recovered = await readPull(api, 'NCodeGroup/a', 70);
+  assert.deepEqual(recovered?.reviews, [{ provider: 'bedrock', costUsd: 0.8 }]);
+  assert.equal(recovered?.unknownCost, 0);
+  const unknown = await readPull(api, 'NCodeGroup/a', 71);
+  assert.deepEqual(unknown?.reviews, []);
+  assert.equal(unknown?.unknownCost, 1);
 });
 
 test('without a previous report the change column is empty, and names are escaped in the tables', () => {

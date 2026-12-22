@@ -59,6 +59,7 @@ const call = (role: string, provider: CallRecord['provider'], costUsd: number): 
 });
 
 const findings = (n: number) => Array.from({ length: n }, (_, i) => finding(i + 1));
+
 const raised = (n: number) =>
   findings(n).map((f) => ({
     ...f,
@@ -87,6 +88,29 @@ function section(text: string, heading: string): { entries: string[]; more: numb
   const more = note ? (note[3] ? 1 : Number(note[1] ?? note[2])) : 0;
   return { entries: note ? body.slice(0, -1) : body, more };
 }
+
+test('Copilot results report premium usage rather than a zero-dollar review', () => {
+  const results = resultsWith({
+    provider: 'copilot',
+    costUsd: null,
+    calls: [{ ...call('selection', 'copilot', 0), costUsd: null, copilotPremiumRequests: 2 }],
+    shadow: { reviewers: [], findings: [], prompts: ['selection'] },
+  });
+  assert.match(checkSummary(results), /2\.00 premium requests.*dollar cost unavailable/i);
+  assert.match(checkText(results), /\| selection \|.*\| n\/a \|/);
+  assert.match(checkText(results), /Shadow prompts ran.*dollar cost unavailable/);
+  assert.doesNotMatch(checkText(results), /\$0\.000/);
+});
+
+test('incomplete premium usage and unknown USD costs are not reported as zero', () => {
+  const unknown = { ...call('selection', 'copilot', 0), costUsd: null };
+  for (const calls of [[], [unknown], [unknown, { ...unknown, copilotPremiumRequests: 2 }]]) {
+    const text = checkSummary(resultsWith({ provider: 'copilot', costUsd: null, calls }));
+    assert.match(text, /premium request usage unavailable/i);
+    assert.doesNotMatch(text, /0\.00 premium requests/);
+  }
+  assert.match(checkSummary(resultsWith({ provider: 'bedrock', costUsd: null })), /dollar cost unavailable/i);
+});
 
 test('checkText shows the findings that fit, in order, and counts the rest', () => {
   const many = findings(200);

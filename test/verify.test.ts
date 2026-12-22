@@ -407,6 +407,7 @@ test('verification calls are recorded as the verification role and costed in the
     ],
   );
   const text = checkText({
+    provider: 'bedrock',
     findings: out.findings,
     refuted: out.refuted,
     dropped: [],
@@ -726,7 +727,7 @@ test('verification calls that start together all run, even when together they pa
   const out = await verifyFindings({ ...input(findings, agent), ceiling: { limit: 0.15, spent: () => 0 } });
   assert.equal(requests.length, 3);
   assert.equal(out.skipped, 0);
-  assert.equal(Math.round(out.trace.reduce((sum, c) => sum + c.costUsd, 0) * 100) / 100, 0.3);
+  assert.equal(Math.round(out.trace.reduce((sum, c) => sum + (c.costUsd ?? 0), 0) * 100) / 100, 0.3);
 });
 
 test('verification makes no call when the run reached its cost ceiling before it', async () => {

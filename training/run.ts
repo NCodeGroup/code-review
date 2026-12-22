@@ -25,7 +25,7 @@
 //    requests, into guidance-holdout/. The evals use it, so a catch shows what the bot learned in general rather than
 //    the answer to that case. Production uses guidance/.
 //
-// Runs on Bedrock with AWS_BEARER_TOKEN_BEDROCK. Review the guidance in a pull request before it's merged.
+// Runs on Bedrock with NCODE_REVIEW_BEDROCK_API_KEY. Review the guidance in a pull request before it's merged.
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -34,6 +34,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runAgent, totalCost, type AgentRun, type CallRecord } from '../src/agent.ts';
 import { mapWithConcurrency } from '../src/concurrency.ts';
+import { envValue } from '../src/env.ts';
 import { applyToGlobs } from '../src/gather.ts';
 import { bulletGlobs, formatBullet, parseBullet, type GuidanceRule } from '../src/guidance.ts';
 import { isDeclining } from '../src/outcomes.ts';
@@ -753,8 +754,8 @@ async function main(): Promise<void> {
     retag(['guidance', 'guidance-holdout']);
     return;
   }
-  const key = process.env['CODE_REVIEW_BEDROCK_KEY'] ?? process.env['AWS_BEARER_TOKEN_BEDROCK'];
-  if (!key) throw new Error('Set AWS_BEARER_TOKEN_BEDROCK to train on Bedrock.');
+  const key = envValue('CODE_REVIEW_BEDROCK_KEY') ?? process.env['AWS_BEARER_TOKEN_BEDROCK'];
+  if (!key) throw new Error('Set NCODE_REVIEW_BEDROCK_API_KEY to train on Bedrock.');
   const proxy = await startProxy({ bedrockKey: key });
   const run: AgentRun = { provider: 'bedrock', proxyUrl: proxy.url };
   const calls: CallRecord[] = [];

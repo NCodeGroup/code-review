@@ -653,7 +653,9 @@ test('the smoke eval workflow uploads the outputs only after the secret scan pas
   assert.equal(steps[scan]!.if, '${{ !cancelled() }}');
   assert.equal(steps[scan]!.run, 'node evals/smoke.ts scan evals/out');
   assert.ok(
-    steps[scan]!.text.includes('AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}'),
+    steps[scan]!.text.includes(
+      'NCODE_REVIEW_BEDROCK_API_KEY: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}',
+    ),
     'the scan knows the Bedrock key',
   );
   assert.equal(steps[upload]!.if, "${{ !cancelled() && steps.scan.outcome == 'success' }}");

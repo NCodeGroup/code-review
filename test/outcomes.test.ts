@@ -849,6 +849,33 @@ test('collectOutcomes takes the newest review marker of a commit reviewed twice'
   assert.equal(report?.summaryCommentId, 42);
 });
 
+test('collectOutcomes preserves the provider without inventing a Copilot dollar cost', async () => {
+  const { api: base } = fakeGitHub();
+  const marker = reviewMarker({
+    ...reviewResults,
+    reviewers: [...reviewResults.reviewers],
+    provider: 'copilot',
+    costUsd: null,
+  });
+  const api = async (method: string, url: string, body?: unknown) => {
+    if (url.startsWith('/repos/o/r/issues/5/comments'))
+      return [
+        {
+          id: 42,
+          user: { login: 'ncode-review[bot]' },
+          body: `${summaryMarker}\n${headMarker(reviewedAt)}\n${marker}`,
+        },
+      ];
+    return base(method, url, body);
+  };
+  const report = await collectOutcomes(api, 'o/r', { number: 5, merged: true, head: { sha: closedHead } }, () => {});
+  assert.ok(report?.findings.length);
+  for (const finding of report.findings) {
+    assert.equal(finding.provider, 'copilot');
+    assert.ok(!('costUsd' in finding));
+  }
+});
+
 test('readReviewThreads throws on GraphQL errors and on an answer without the threads, rather than reading no threads', async () => {
   await assert.rejects(
     readReviewThreads(
@@ -1097,14 +1124,22 @@ test('readOutcomes reads the outcomes the review step left, and none after a rev
 test('the caller triggers on closed, and the action gives a closed run no model key', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.match(readme, /types: \[opened, reopened, ready_for_review, synchronize, closed\]/);
-  const callerStart = readme.indexOf('```yaml\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
+  const callerStart =
+    readme.indexOf('```yaml\nname: Code review\n', readme.indexOf('## Using it')) + '```yaml\n'.length;
   const caller = readme.slice(callerStart, readme.indexOf('\n```', callerStart));
   assertOutcomesJob(caller, 'README');
   const action = readFileSync(new URL('../action.yml', import.meta.url), 'utf8');
-  assert.match(
-    action,
-    /CODE_REVIEW_BEDROCK_KEY: \$\{\{ github\.event\.action != 'closed' && inputs\.bedrock-api-key \|\| '' \}\}/,
-  );
+  for (const [input, name, legacy] of [
+    ['bedrock-api-key', 'NCODE_REVIEW_BEDROCK_API_KEY', 'CODE_REVIEW_BEDROCK_KEY'],
+    ['anthropic-api-key', 'NCODE_REVIEW_ANTHROPIC_API_KEY', 'CODE_REVIEW_ANTHROPIC_API_KEY'],
+    ['copilot-token', 'NCODE_REVIEW_COPILOT_TOKEN', 'CODE_REVIEW_COPILOT_TOKEN'],
+  ] as const) {
+    assert.ok(
+      action.includes(
+        `${name}: \${{ github.event.action != 'closed' && (inputs.${input} || env.${name} || env.${legacy}) || '' }}`,
+      ),
+    );
+  }
 });
 
 test("this repository's workflow triggers on closed exactly when its pin is a release that records outcomes", () => {
