@@ -37,7 +37,7 @@ async function decide(): Promise<void> {
 
 async function post(): Promise<void> {
   const token = take('CODE_REVIEW_APP_TOKEN');
-  if (!token) throw new Error("CODE_REVIEW_APP_TOKEN isn't set.");
+  if (!token) throw new Error("NCODE_REVIEW_APP_TOKEN isn't set.");
   await postAcknowledgement(githubApi(token), process.env, {
     output: (text) => appendFileSync(required('GITHUB_OUTPUT'), text),
   });
@@ -45,13 +45,13 @@ async function post(): Promise<void> {
 
 async function ignored(): Promise<void> {
   const token = take('CODE_REVIEW_APP_TOKEN');
-  if (!token) throw new Error("CODE_REVIEW_APP_TOKEN isn't set.");
+  if (!token) throw new Error("NCODE_REVIEW_APP_TOKEN isn't set.");
   await reactToIgnoredComment(githubApi(token), process.env);
 }
 
 async function revoke(): Promise<void> {
   const token = take('CODE_REVIEW_APP_TOKEN');
-  if (!token) throw new Error("CODE_REVIEW_APP_TOKEN isn't set.");
+  if (!token) throw new Error("NCODE_REVIEW_APP_TOKEN isn't set.");
   await revokeAcknowledgementToken(githubApi(token));
 }
 

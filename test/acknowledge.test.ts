@@ -914,7 +914,7 @@ test('acknowledge.ts revoke revokes the token in CODE_REVIEW_APP_TOKEN', () => {
 test('acknowledge.ts revoke warns and fails without CODE_REVIEW_APP_TOKEN', () => {
   const { status, lines } = runAcknowledge('revoke');
   assert.equal(status, 1);
-  assert.deepEqual(lines, ["::warning::The review couldn't be acknowledged: CODE_REVIEW_APP_TOKEN isn't set."]);
+  assert.deepEqual(lines, ["::warning::The review couldn't be acknowledged: NCODE_REVIEW_APP_TOKEN isn't set."]);
 });
 
 test('acknowledge.ts ignored reacts with the token in CODE_REVIEW_APP_TOKEN and revokes it', () => {
@@ -934,7 +934,7 @@ test('acknowledge.ts ignored reacts with the token in CODE_REVIEW_APP_TOKEN and 
 test('acknowledge.ts ignored warns and fails without CODE_REVIEW_APP_TOKEN', () => {
   const { status, lines } = runAcknowledge('ignored');
   assert.equal(status, 1);
-  assert.deepEqual(lines, ["::warning::The review couldn't be acknowledged: CODE_REVIEW_APP_TOKEN isn't set."]);
+  assert.deepEqual(lines, ["::warning::The review couldn't be acknowledged: NCODE_REVIEW_APP_TOKEN isn't set."]);
 });
 
 test('required throws for a missing variable, and take removes the variable it reads', () => {

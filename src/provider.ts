@@ -99,9 +99,9 @@ async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch)
 export async function chooseProvider(
   credentials: Credentials,
   fetchFn: typeof fetch = fetch,
-  selection = envValue('CODE_REVIEW_PROVIDER') ?? 'auto',
+  selection = envValue('CODE_REVIEW_PROVIDER')?.trim() || 'auto',
 ): Promise<ProviderChoice> {
-  if (!['auto', 'bedrock', 'anthropic', 'copilot'].includes(selection))
+  if (!['auto', ...Object.keys(modelIds)].includes(selection))
     throw new Error('NCODE_REVIEW_PROVIDER must be auto, bedrock, anthropic or copilot.');
   if (selection === 'copilot') {
     if (!credentials.copilotToken) throw new Error('NCODE_REVIEW_COPILOT_TOKEN is required for Copilot.');

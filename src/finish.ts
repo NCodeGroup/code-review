@@ -27,7 +27,7 @@ async function main(): Promise<void> {
   const outDir = envValue('CODE_REVIEW_OUT');
   const repository = process.env['GITHUB_REPOSITORY'];
   if (!token || !outDir || !repository)
-    throw new Error('CODE_REVIEW_APP_TOKEN, CODE_REVIEW_OUT and GITHUB_REPOSITORY must be set.');
+    throw new Error('NCODE_REVIEW_APP_TOKEN, NCODE_REVIEW_OUT and GITHUB_REPOSITORY must be set.');
   const acknowledged = acknowledgedFrom(envValue('CODE_REVIEW_CHECK_RUN_ID'), envValue('CODE_REVIEW_CHECK_RUN_SHA'));
   const status = finishStatus(readStatusFile(outDir), stepOutcomesFrom(process.env), { token, url: runUrl() });
   if (await finishCheck(githubApi(token), repository, acknowledged, status))

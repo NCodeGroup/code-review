@@ -16,7 +16,7 @@ export function envValue(name: string, env: NodeJS.ProcessEnv = process.env): st
 
 export function required(name: string, env: NodeJS.ProcessEnv = process.env): string {
   const value = envValue(name, env);
-  if (!value) throw new Error(`${name} isn't set.`);
+  if (!value) throw new Error(`${canonicalName(name)} isn't set.`);
   return value;
 }
 

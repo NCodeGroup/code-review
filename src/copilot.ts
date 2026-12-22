@@ -21,6 +21,11 @@ import { modelIds } from './config.ts';
 import { writeLog } from './log.ts';
 
 const outputLimit = 32_000;
+const patternLimit = 1000;
+const searchTimeoutMs = 10_000;
+const searchBufferLimit = 1024 * 1024;
+const listVisitLimit = 20_000;
+const listResultLimit = 500;
 
 interface CopilotSession {
   sendAndWait(options: MessageOptions, timeout: number): Promise<{ data: { content: string } } | undefined>;
@@ -116,6 +121,8 @@ export function copilotTools(checkout: string): Tool<{ path: string; pattern: st
       skipPermission: true,
       handler: ({ path: file }) => {
         const resolved = safePath(checkout, file);
+        // Check the opened file, not just its path: a parent symlink can be swapped after safePath.
+        // Linux's /proc/self/fd exposes the actual opened target for this second check.
         const fd = openSync(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         try {
           if (!fstatSync(fd).isFile()) throw new Error('Not a regular file.');
@@ -138,15 +145,16 @@ export function copilotTools(checkout: string): Tool<{ path: string; pattern: st
       parameters: schema,
       skipPermission: true,
       handler: ({ pattern }) => {
-        if (!pattern || pattern.length > 1000 || pattern.includes('\0')) throw new Error('Invalid search pattern.');
+        if (!pattern || pattern.length > patternLimit || pattern.includes('\0'))
+          throw new Error('Invalid search pattern.');
         try {
           return execFileSync(
             'git',
             ['-C', checkout, 'grep', '--no-color', '-n', '-I', '-E', '-e', pattern, '--', '.'],
             {
               encoding: 'utf8',
-              timeout: 10_000,
-              maxBuffer: 1024 * 1024,
+              timeout: searchTimeoutMs,
+              maxBuffer: searchBufferLimit,
               env: {
                 PATH: process.env['PATH'] ?? '',
                 HOME: tmpdir(),
@@ -170,18 +178,21 @@ export function copilotTools(checkout: string): Tool<{ path: string; pattern: st
       parameters: schema,
       skipPermission: true,
       handler: ({ pattern }) => {
-        if (!pattern || pattern.length > 1000 || path.isAbsolute(pattern) || pattern.split('/').includes('..'))
+        if (!pattern || pattern.length > patternLimit || path.isAbsolute(pattern) || pattern.split('/').includes('..'))
           throw new Error('Invalid glob pattern.');
         const found: string[] = [];
         const dirs = [''];
         let visited = 0;
-        while (dirs.length && visited < 20_000 && found.length < 500) {
+        while (dirs.length && visited < listVisitLimit && found.length < listResultLimit) {
           const dir = dirs.pop()!;
           for (const entry of readdirSync(path.join(checkout, dir), { withFileTypes: true })) {
-            if (++visited > 20_000) break;
+            if (++visited > listVisitLimit) break;
             if (entry.name === '.git' || entry.isSymbolicLink()) continue;
             const name = path.join(dir, entry.name);
-            if (path.matchesGlob(name, pattern)) found.push(name);
+            if (path.matchesGlob(name, pattern)) {
+              found.push(name);
+              if (found.length === listResultLimit) break;
+            }
             if (entry.isDirectory()) dirs.push(name);
           }
         }
@@ -253,6 +264,7 @@ export async function runCopilot<T>(
           const metrics = await session.rpc.usage.getMetrics();
           record.copilotPremiumRequests = metrics.totalPremiumRequestCost;
           const usage = metrics.modelMetrics[model]?.usage;
+          record.copilotUsageAvailable = usage !== undefined;
           record.inputTokens = usage?.inputTokens ?? 0;
           record.outputTokens = usage?.outputTokens ?? 0;
           record.turns = metrics.modelMetrics[model]?.requests.count ?? 0;

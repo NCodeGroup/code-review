@@ -223,6 +223,7 @@ runs:
         NCODE_REVIEW_BEDROCK_API_KEY: ${{ github.event.action != 'closed' && (inputs.bedrock-api-key || env.NCODE_REVIEW_BEDROCK_API_KEY || env.CODE_REVIEW_BEDROCK_KEY) || '' }}
         NCODE_REVIEW_COPILOT_TOKEN: ${{ github.event.action != 'closed' && (inputs.copilot-token || env.NCODE_REVIEW_COPILOT_TOKEN || env.CODE_REVIEW_COPILOT_TOKEN) || '' }}
         NCODE_REVIEW_ANTHROPIC_API_KEY: ${{ github.event.action != 'closed' && (inputs.anthropic-api-key || env.NCODE_REVIEW_ANTHROPIC_API_KEY || env.CODE_REVIEW_ANTHROPIC_API_KEY) || '' }}
+        # Resolved values are above; blank legacy names so inherited credentials cannot bypass the closed-event guard.
         CODE_REVIEW_BEDROCK_KEY: ''
         CODE_REVIEW_COPILOT_TOKEN: ''
         CODE_REVIEW_ANTHROPIC_API_KEY: ''

@@ -165,7 +165,7 @@ async function answer(
         token: githubToken,
       }),
     );
-    const choice = await chooseProvider(credentials, fetch, envValue('CODE_REVIEW_PROVIDER') ?? 'auto');
+    const choice = await chooseProvider(credentials);
     writeLog(`Provider: ${choice.reason}`);
     const proxy = await startProxy(credentials);
     const fallback = bedrockFallbackFor(choice);
@@ -207,7 +207,7 @@ async function main(): Promise<void> {
   // no credentials. It never reviews.
   if (isClosedEvent(event)) {
     if (!githubToken)
-      throw new Error("CODE_REVIEW_GITHUB_TOKEN isn't set; the outcomes need it to read the review threads.");
+      throw new Error("NCODE_REVIEW_GITHUB_TOKEN isn't set; the outcomes need it to read the review threads.");
     await recordOutcomes(github, event, repository, outDir, writeLog, { reviewForks });
     return;
   }
@@ -325,7 +325,7 @@ async function main(): Promise<void> {
 
   mark('planned');
 
-  const choice = await chooseProvider(credentials, fetch, envValue('CODE_REVIEW_PROVIDER') ?? 'auto');
+  const choice = await chooseProvider(credentials);
   mark('provider');
   log(`Provider: ${choice.reason}`);
 

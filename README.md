@@ -111,6 +111,7 @@ To set NCode Review up for an organization or a repository, follow [docs/setup.m
 
 The v1.7.0 pin in the workflow example does not support the provider integration below. Before its first release, use a
 full commit SHA containing the integration only in an isolated pilot; afterward, pin a release that includes it.
+The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
 
 | Name | Where to configure it | Purpose |
 |---|---|---|
@@ -278,7 +279,7 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | `review-forks` | no | `false` | Reviews a pull request from a fork when it opens or reopens as ready for review, when it's marked ready, and on a writer's `/review`; never a fork's draft automatically, and never as an approval. See [Pull requests from forks](#pull-requests-from-forks). |
 
 Set `NCODE_REVIEW_PROVIDER` on the calling action step to `auto` (the default), `bedrock`, `anthropic` or `copilot`.
-`auto` retains the Bedrock-first behavior described above. An explicit provider does not fall back to another one;
+`auto` (also used for an empty or whitespace-only value) retains the Bedrock-first behavior described above. An explicit provider does not fall back to another one;
 a missing or refused credential fails the run. `anthropic` uses an API key if supplied, otherwise its existing
 federated login. For a Copilot pilot, add these to the existing action step:
 
@@ -296,8 +297,8 @@ The former `CODE_REVIEW_*` environment names remain supported; a present `NCODE_
 empty. The Bedrock alias is `CODE_REVIEW_BEDROCK_KEY`. For action credential inputs, nonempty inputs win, followed by
 nonempty canonical and legacy environment values. GitHub secrets are separate from environment variables: create
 `NCODE_REVIEW_BEDROCK_API_KEY` and `NCODE_REVIEW_COPILOT_TOKEN` with the same intended repository visibility as the
-old secrets. GitHub cannot reveal or rename existing secret values, so keep `AWS_BEARER_TOKEN_BEDROCK` and
-`COPILOT_PILOT_TOKEN` available until every existing caller has migrated.
+old secrets. GitHub cannot reveal or rename existing secret values, so keep `AWS_BEARER_TOKEN_BEDROCK` available until
+every existing caller has migrated. The separate `COPILOT_PILOT_TOKEN` is used by the pilot workflow, not this action.
 Prefer the inputs: environment variables set on the calling action step are inherited by its other composite steps too.
 Copilot checkout file reads currently require a Linux runner. Switch a pilot back to
 `bedrock` or `auto` without removing the Bedrock credential. Copilot premium requests are charged under the token

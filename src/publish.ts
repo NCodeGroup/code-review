@@ -63,7 +63,7 @@ function readPaused(outDir: string): Paused | undefined {
 async function main(): Promise<void> {
   const token = envValue('CODE_REVIEW_APP_TOKEN');
   const outDir = envValue('CODE_REVIEW_OUT');
-  if (!token || !outDir) throw new Error('CODE_REVIEW_APP_TOKEN and CODE_REVIEW_OUT must be set.');
+  if (!token || !outDir) throw new Error('NCODE_REVIEW_APP_TOKEN and NCODE_REVIEW_OUT must be set.');
   const api = githubApi(token);
   // The approver's token is minted only for a run that approves. Its API submits the approval, and its token is a secret
   // wherever the app's is.

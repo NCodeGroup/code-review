@@ -73,6 +73,8 @@ export interface CallRecord {
   model: string;
   costUsd: number | null;
   copilotPremiumRequests?: number;
+  // False means numeric usage fields are placeholders because the Copilot SDK omitted model metrics.
+  copilotUsageAvailable?: boolean;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
