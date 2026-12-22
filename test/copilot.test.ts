@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { copilotTools, runCopilot } from '../src/copilot.ts';
+import { copilotSchema, copilotTools, runCopilot, validateNumericBounds } from '../src/copilot.ts';
 import { secretValues } from '../src/credentials.ts';
 import { chooseProvider } from '../src/provider.ts';
 
@@ -66,4 +66,25 @@ test('Copilot fails clearly without a token and records unknown dollar cost', as
   );
   assert.match(result.error ?? '', /token is missing/i);
   assert.equal(result.records[0]?.costUsd, null);
+});
+
+test('Copilot output schemas remove unsupported numeric bounds but enforce them locally', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      findings: {
+        type: 'array',
+        items: { type: 'object', properties: { minimum: { type: 'number', minimum: 0, maximum: 1 } } },
+      },
+    },
+  };
+  assert.deepEqual(copilotSchema(schema), {
+    type: 'object',
+    properties: {
+      findings: { type: 'array', items: { type: 'object', properties: { minimum: { type: 'number' } } } },
+    },
+  });
+  assert.doesNotThrow(() => validateNumericBounds(schema, { findings: [{ minimum: 0.5 }] }));
+  assert.throws(() => validateNumericBounds(schema, { findings: [{ minimum: -1 }] }), /minimum/);
+  assert.throws(() => validateNumericBounds(schema, { findings: [{ minimum: 2 }] }), /maximum/);
 });

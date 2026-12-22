@@ -21,6 +21,40 @@ import { modelIds } from './config.ts';
 
 const outputLimit = 32_000;
 
+// Copilot's structured output rejects numeric bounds, so send the remaining schema and enforce bounds locally.
+export function copilotSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const { minimum: _minimum, maximum: _maximum, ...out } = schema;
+  if (out['properties'] && typeof out['properties'] === 'object' && !Array.isArray(out['properties'])) {
+    out['properties'] = Object.fromEntries(
+      Object.entries(out['properties']).map(([key, value]) => [
+        key,
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? copilotSchema(value as Record<string, unknown>)
+          : value,
+      ]),
+    );
+  }
+  if (out['items'] && typeof out['items'] === 'object' && !Array.isArray(out['items']))
+    out['items'] = copilotSchema(out['items'] as Record<string, unknown>);
+  return out;
+}
+
+export function validateNumericBounds(schema: Record<string, unknown>, value: unknown): void {
+  if (typeof value === 'number') {
+    if (typeof schema['minimum'] === 'number' && value < schema['minimum'])
+      throw new Error('Response is below its minimum.');
+    if (typeof schema['maximum'] === 'number' && value > schema['maximum'])
+      throw new Error('Response exceeds its maximum.');
+  } else if (Array.isArray(value) && schema['items'] && typeof schema['items'] === 'object') {
+    for (const item of value) validateNumericBounds(schema['items'] as Record<string, unknown>, item);
+  } else if (value && typeof value === 'object' && schema['properties'] && typeof schema['properties'] === 'object') {
+    for (const [key, property] of Object.entries(schema['properties'])) {
+      if (property && typeof property === 'object')
+        validateNumericBounds(property as Record<string, unknown>, (value as Record<string, unknown>)[key]);
+    }
+  }
+}
+
 function safePath(root: string, value: string): string {
   const resolved = path.resolve(root, value);
   const relative = path.relative(root, resolved);
@@ -181,12 +215,13 @@ export async function runCopilot<T>(run: AgentRun, request: AgentRequest): Promi
           const response = await session.sendAndWait(
             {
               prompt: Array.isArray(request.prompt) ? request.prompt.join('\n\n') : request.prompt,
-              responseSchema: request.schema,
+              responseSchema: copilotSchema(request.schema),
             },
             request.apiTimeoutMs ?? 300_000,
           );
           if (!response) throw new Error('Copilot returned no response.');
           const output = JSON.parse(response.data.content) as T;
+          validateNumericBounds(request.schema, output);
           const metrics = await session.rpc.usage.getMetrics();
           record.copilotPremiumRequests = metrics.totalPremiumRequestCost;
           const usage = metrics.modelMetrics[model]?.usage;
