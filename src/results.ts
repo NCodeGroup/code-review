@@ -4,6 +4,7 @@
 // What the review step hands the publish step, and how it reads in the check run and the summary comment.
 
 import type { CallRecord } from './agent.ts';
+import { billsInDollars } from './billing.ts';
 import type { DroppedFinding } from './claims.ts';
 import type { Provider } from './config.ts';
 import { creditsRanOutReason } from './credits.ts';
@@ -761,8 +762,8 @@ export function checkText(results: Results): string {
   // A reviewer of a pull request reviewed in parts makes one call per part.
   const costs = new Map<string, number>();
   for (const c of results.calls) costs.set(c.role, (costs.get(c.role) ?? 0) + (c.costUsd ?? 0));
-  const costCell = (amount: number) => (results.provider === 'copilot' ? 'n/a' : `$${amount.toFixed(3)}`);
-  const reviewers = ['### Reviewers', '', ...reviewerTable(results.reviewers, costs, results.provider === 'copilot')];
+  const costCell = (amount: number) => costCellFor(results.provider, amount);
+  const reviewers = ['### Reviewers', '', ...reviewerTable(results.reviewers, costs, results.provider)];
   for (const role of ['selection', 'synthesis', 'verification']) {
     if (costs.has(role))
       reviewers.push(
@@ -870,13 +871,13 @@ function shadowSection(results: Results, costs: Map<string, number>, room: numbe
     '',
   ];
   if (shadow.reviewers.length) {
-    head.push(...reviewerTable(shadow.reviewers, costs, results.provider === 'copilot'), '');
+    head.push(...reviewerTable(shadow.reviewers, costs, results.provider), '');
   }
   const tail: string[] = [];
   if (shadow.prompts.length) {
     const cost = [...costs].filter(([role]) => role.startsWith('shadow-prompt:')).reduce((sum, [, c]) => sum + c, 0);
     tail.push(
-      `Shadow prompts ran on this review beside the live ones: ${shadow.prompts.map((p) => `\`prompts/${p}.shadow.md\``).join(', ')}, ${results.provider === 'copilot' ? 'dollar cost unavailable' : `$${cost.toFixed(3)}`}. Their outputs are only in the trace.`,
+      `Shadow prompts ran on this review beside the live ones: ${shadow.prompts.map((p) => `\`prompts/${p}.shadow.md\``).join(', ')}, ${billsInDollars(results.provider) ? `$${cost.toFixed(3)}` : 'dollar cost unavailable'}. Their outputs are only in the trace.`,
       '',
     );
   }
@@ -915,13 +916,17 @@ function shadowSection(results: Results, costs: Map<string, number>, room: numbe
 }
 
 // The live and the shadow reviewers' tables share one row format.
-function reviewerTable(reviewers: ReviewerResult[], costs: Map<string, number>, noUsd = false): string[] {
+function costCellFor(provider: Provider, amount: number): string {
+  return billsInDollars(provider) ? `$${amount.toFixed(3)}` : 'n/a';
+}
+
+function reviewerTable(reviewers: ReviewerResult[], costs: Map<string, number>, provider: Provider): string[] {
   return [
     '| Reviewer | Model | Status | Findings | Cost |',
     '|---|---|---|---|---|',
     ...reviewers.map(
       (r) =>
-        `| ${cell(r.name)} | ${shortModel(r.model) || '—'} | ${r.status}${r.error ? `: ${cell(r.error).slice(0, 80)}` : ''} | ${r.findingCount} | ${noUsd ? 'n/a' : `$${(costs.get(`reviewer:${r.name}`) ?? 0).toFixed(3)}`} |`,
+        `| ${cell(r.name)} | ${shortModel(r.model) || '—'} | ${r.status}${r.error ? `: ${cell(r.error).slice(0, 80)}` : ''} | ${r.findingCount} | ${costCellFor(provider, costs.get(`reviewer:${r.name}`) ?? 0)} |`,
     ),
   ];
 }

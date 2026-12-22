@@ -5,6 +5,7 @@
 // that step never loads the review's code.
 
 import { lastModel, totalCost, type CallRecord } from './agent.ts';
+import { billsInDollars } from './billing.ts';
 import type { Provider } from './config.ts';
 import { callModels, topSeverity, type Results, type ReviewerResult, type ShadowResults } from './results.ts';
 import { changedLines, type Review, type ReviewerOutcome } from './review.ts';
@@ -98,7 +99,7 @@ export function buildResults(outcome: Review, context: ReviewContext): Results {
     skipped: outcome.skipped,
     synthesisModel: lastModel(outcome.calls, 'synthesis'),
     calls: outcome.calls,
-    costUsd: context.provider === 'copilot' ? null : totalCost(outcome.calls),
+    costUsd: billsInDollars(context.provider) ? totalCost(outcome.calls) : null,
     durationMs: context.durationMs,
     notShown: context.notShown,
     ...(context.skippedByConfig ? { skippedByConfig: context.skippedByConfig } : {}),

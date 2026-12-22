@@ -16,6 +16,7 @@ import {
   type AgentRun,
   type CallRecord,
 } from './agent.ts';
+import { billsInDollars, formatRunCost } from './billing.ts';
 import { parseCharter, type Charter } from './charter.ts';
 import { dropContradicted, droppedLine, type DroppedFinding } from './claims.ts';
 import { runLeadersFirst } from './concurrency.ts';
@@ -1156,7 +1157,7 @@ async function finishReview(
       log,
       enabled: verificationOn(undefined, (message) => log(`::warning::${message}`)) && depth !== 'light',
       ...(depth === 'deep' ? { deep: sensitiveMatcher(gathered.sensitive) } : {}),
-      ...(reviewRun.provider === 'copilot' ? {} : { ceiling: { limit: ceiling, spent } }),
+      ...(billsInDollars(reviewRun.provider) ? { ceiling: { limit: ceiling, spent } } : {}),
       agent,
     },
   );
@@ -1304,7 +1305,7 @@ async function runReviewers(
     ]
       .filter(Boolean)
       .join(', ');
-    if (reviewRun.provider !== 'copilot' && spent() >= ceiling) {
+    if (billsInDollars(reviewRun.provider) && spent() >= ceiling) {
       log(`  ${name}${where ? ` (${where})` : ''}: skipped (${runBudgetReason})`);
       outcomeOf.set(job, { name, status: 'skipped', findings: [], error: runBudgetReason });
       return;
@@ -1324,7 +1325,7 @@ async function runReviewers(
     const reported = result.output?.findings ?? [];
     const kept = reported.filter((f) => f.confidence >= minConfidence);
     log(
-      `  ${name}${where ? ` (${where})` : ''}: ${result.error ? `failed (${result.error})` : `${kept.length} findings${reported.length > kept.length ? ` (${reported.length - kept.length} below ${minConfidence} confidence dropped)` : ''}`} ${reviewRun.provider === 'copilot' ? '(Copilot dollar cost unavailable)' : `$${cost.toFixed(3)}`}`,
+      `  ${name}${where ? ` (${where})` : ''}: ${result.error ? `failed (${result.error})` : `${kept.length} findings${reported.length > kept.length ? ` (${reported.length - kept.length} below ${minConfidence} confidence dropped)` : ''}`} ${formatRunCost(reviewRun.provider, cost, 3)}`,
     );
     outcomeOf.set(
       job,

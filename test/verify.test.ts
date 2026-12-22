@@ -407,6 +407,7 @@ test('verification calls are recorded as the verification role and costed in the
     ],
   );
   const text = checkText({
+    provider: 'bedrock',
     findings: out.findings,
     refuted: out.refuted,
     dropped: [],

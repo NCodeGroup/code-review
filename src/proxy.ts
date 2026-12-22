@@ -9,7 +9,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { bedrockRegion } from './config.ts';
-import type { Credentials } from './credentials.ts';
+import { anthropicAuthHeaders, type Credentials } from './credentials.ts';
 
 export const placeholderKey = 'placeholder-the-proxy-adds-the-real-credential';
 
@@ -37,9 +37,7 @@ async function upstreamFor(url: string, credentials: Credentials): Promise<Upstr
     return {
       host: 'api.anthropic.com',
       path: url.slice('/anthropic'.length),
-      headers: credentials.anthropicKey
-        ? { 'x-api-key': credentials.anthropicKey }
-        : { authorization: `Bearer ${await credentials.anthropic!.token()}` },
+      headers: await anthropicAuthHeaders(credentials),
     };
   }
   if (url.startsWith('/bedrock/') && credentials.bedrockKey) {

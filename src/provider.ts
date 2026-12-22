@@ -5,7 +5,7 @@
 // login (ADR-1015).
 
 import { bedrockRegion, modelIds, type Provider } from './config.ts';
-import type { Credentials } from './credentials.ts';
+import { anthropicAuthHeaders, type Credentials } from './credentials.ts';
 import { envValue } from './env.ts';
 import { NoProviderError } from './no-provider.ts';
 
@@ -72,9 +72,7 @@ async function anthropicRefusal(credentials: Credentials, fetchFn: typeof fetch)
     const response = await fetchFn('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
-        ...(credentials.anthropicKey
-          ? { 'x-api-key': credentials.anthropicKey }
-          : { authorization: `Bearer ${await credentials.anthropic!.token()}` }),
+        ...(await anthropicAuthHeaders(credentials)),
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
       },

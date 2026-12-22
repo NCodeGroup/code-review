@@ -261,7 +261,7 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | Input | Required | Default | What it is |
 |---|---|---|---|
 | `app-private-key` | yes | none | The NCode Review app's private key (the `NCODE_REVIEW_APP_PRIVATE_KEY` organization secret). |
-| `bedrock-api-key` | no | `''` | The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (`NCODE_REVIEW_BEDROCK_API_KEY`, with `AWS_BEARER_TOKEN_BEDROCK` as a legacy secret). |
+| `bedrock-api-key` | no | `''` | The Bedrock API key (`NCODE_REVIEW_BEDROCK_API_KEY`, with `AWS_BEARER_TOKEN_BEDROCK` as a legacy secret). In `auto` mode, Anthropic is tried when the key is missing, refused or throttled; explicit `bedrock` mode fails instead. |
 | `copilot-token` | no | `''` | Fine-grained personal access token with Copilot Requests permission, for the Copilot provider. |
 | `anthropic-api-key` | no | `''` | Anthropic API key, used instead of the federated login when supplied. |
 | `pr-path` | no | `pr` | Where the pull request's head is read, relative to the workspace. |

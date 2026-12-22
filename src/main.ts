@@ -11,6 +11,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bedrockFallbackFor, runAgent, totalCost, type AgentRun } from './agent.ts';
+import { formatRunCost } from './billing.ts';
 import { skippedStatus, stoppedBy, stoppedRecord, type RunStatus } from './checks.ts';
 import { decideRun, isFromFork, reviewForksOn, type Command, type CommentEvent } from './command.ts';
 import { errorText, readIssueComments, type ListedComment } from './comments.ts';
@@ -25,7 +26,7 @@ import { writeErrorLog, writeFailure, writeLog } from './log.ts';
 import { isClosedEvent, recordOutcomes } from './outcomes.ts';
 import { writeForPublish } from './outputs.ts';
 import { checkPause, pausedStatus, type Paused } from './pause.ts';
-import { chooseProvider } from './provider.ts';
+import { chooseProvider, type ProviderChoice } from './provider.ts';
 import { startProxy } from './proxy.ts';
 import { planReReview, readEarlierFindings, reReview, runReview } from './rereview.ts';
 import { loadCharters, review } from './review.ts';
@@ -80,6 +81,22 @@ function takeCredentials(): Credentials {
     );
   }
   return credentials;
+}
+
+function agentRunFor(
+  choice: ProviderChoice,
+  proxyUrl: string,
+  checkout: string,
+  credentials: Credentials,
+  fallback: ReturnType<typeof bedrockFallbackFor>,
+): AgentRun & { checkout: string } {
+  return {
+    provider: choice.provider,
+    proxyUrl,
+    checkout,
+    ...(choice.provider === 'copilot' && credentials.copilotToken ? { copilotToken: credentials.copilotToken } : {}),
+    ...(fallback ? { fallback } : {}),
+  };
 }
 
 // `/review teach`: words the guidance issue, reading a finding it names with the read-only token, with no model call,
@@ -148,28 +165,18 @@ async function answer(
         token: githubToken,
       }),
     );
-    const choice = await chooseProvider(credentials);
+    const choice = await chooseProvider(credentials, fetch, envValue('CODE_REVIEW_PROVIDER') ?? 'auto');
     writeLog(`Provider: ${choice.reason}`);
     const proxy = await startProxy(credentials);
     const fallback = bedrockFallbackFor(choice);
     try {
       const systemPrompt = readFileSync(path.join(root, 'prompts', 'explain.md'), 'utf8');
-      const run = {
-        provider: choice.provider,
-        proxyUrl: proxy.url,
-        checkout: prPath,
-        ...(choice.provider === 'copilot' && credentials.copilotToken
-          ? { copilotToken: credentials.copilotToken }
-          : {}),
-        ...(fallback ? { fallback } : {}),
-      };
+      const run = agentRunFor(choice, proxy.url, prPath, credentials, fallback);
       const result = await explainFinding(run, systemPrompt, { found, question: command.question, headSha });
       if (fallback?.reason) writeLog(`Switched to Bedrock partway: ${fallback.reason}`);
       if (result.error) writeLog(`::warning::The explain call failed: ${errorText(result.error)}`);
       const outcome = !result.output ? 'No answer' : result.output.holds ? 'Holds' : "Doesn't hold";
-      writeLog(
-        `${outcome}, ${choice.provider === 'copilot' ? 'Copilot dollar cost unavailable' : `$${totalCost(result.records).toFixed(2)}`}`,
-      );
+      writeLog(`${outcome}, ${formatRunCost(choice.provider, totalCost(result.records), 2)}`);
       return result;
     } finally {
       await proxy.close();
@@ -318,7 +325,7 @@ async function main(): Promise<void> {
 
   mark('planned');
 
-  const choice = await chooseProvider(credentials);
+  const choice = await chooseProvider(credentials, fetch, envValue('CODE_REVIEW_PROVIDER') ?? 'auto');
   mark('provider');
   log(`Provider: ${choice.reason}`);
 
@@ -329,13 +336,7 @@ async function main(): Promise<void> {
   const fallback = bedrockFallbackFor(choice);
   let results: Results;
   try {
-    const agentRun: AgentRun = {
-      provider: choice.provider,
-      proxyUrl: proxy.url,
-      checkout: prPath,
-      ...(choice.provider === 'copilot' && credentials.copilotToken ? { copilotToken: credentials.copilotToken } : {}),
-      ...(fallback ? { fallback } : {}),
-    };
+    const agentRun = agentRunFor(choice, proxy.url, prPath, credentials, fallback);
     const {
       outcome,
       recordedHead,

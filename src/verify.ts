@@ -18,6 +18,7 @@ import {
   type AgentRun,
   type CallRecord,
 } from './agent.ts';
+import { billsInDollars, formatRunCost } from './billing.ts';
 import { mapWithConcurrency } from './concurrency.ts';
 import {
   budgets,
@@ -394,7 +395,7 @@ export async function verifyFindings(input: VerificationInput): Promise<Verifica
         file: batch[0]!.file,
         findings,
         verifications,
-        costUsd: input.run.provider === 'copilot' ? null : totalCost(result.records),
+        costUsd: billsInDollars(input.run.provider) ? totalCost(result.records) : null,
         ...(result.error ? { error: result.error } : {}),
       },
     };
@@ -417,7 +418,7 @@ export async function verifyFindings(input: VerificationInput): Promise<Verifica
   const skipped = done.filter((d) => d.call.skipped).length;
   const cost = done.reduce((sum, d) => sum + (d.call.costUsd ?? 0), 0);
   input.log(
-    `Verification: ${checked} findings in ${batches.length} calls; ${count('confirmed')} confirmed, ${applied.refuted.length} refuted, ${checked - count('confirmed') - applied.refuted.length} kept as questions or unverified${failed ? ` (${failed} calls failed)` : ''}${skipped ? ` (${skipped} calls skipped at the run's cost ceiling)` : ''} ${input.run.provider === 'copilot' ? '(Copilot dollar cost unavailable)' : `$${cost.toFixed(3)}`}`,
+    `Verification: ${checked} findings in ${batches.length} calls; ${count('confirmed')} confirmed, ${applied.refuted.length} refuted, ${checked - count('confirmed') - applied.refuted.length} kept as questions or unverified${failed ? ` (${failed} calls failed)` : ''}${skipped ? ` (${skipped} calls skipped at the run's cost ceiling)` : ''} ${formatRunCost(input.run.provider, cost, 3)}`,
   );
   const trace = done.map(({ call }) => ({
     ...call,

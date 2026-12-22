@@ -212,16 +212,21 @@ function commentReviews(body: string): { reviews: Review[]; unknown: number } {
       ? [{ provider: record.provider, costUsd: record.costUsd }]
       : [],
   );
-  if (records.length) return { reviews, unknown: records.length - reviews.length };
   if (body.startsWith(summaryMarker)) {
     const line = visibleCost.exec(body);
-    if (line)
+    const last = records.at(-1);
+    const visibleProvider = line?.[2] === 'Claude API' ? 'anthropic' : 'bedrock';
+    if (line && (!last || (last.provider === visibleProvider && !isCost(last.costUsd)))) {
+      reviews.push({ provider: visibleProvider, costUsd: Number(line[1]) });
       return {
-        reviews: [{ provider: line[2] === 'Claude API' ? 'anthropic' : 'bedrock', costUsd: Number(line[1]) }],
-        unknown: 0,
+        reviews,
+        unknown: Math.max(0, records.length - reviews.length),
       };
+    }
+    if (records.length) return { reviews, unknown: records.length - reviews.length };
     return { reviews: [], unknown: 1 };
   }
+  if (records.length) return { reviews, unknown: records.length - reviews.length };
   return { reviews: [], unknown: body.startsWith(supersededMarker) ? 1 : 0 };
 }
 

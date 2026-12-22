@@ -38,5 +38,5 @@ The second option preserves existing behavior while letting callers choose how r
 
 ## References
 
-- [ADR-1015](1015-bedrock-is-the-primary-provider-when-its-key-works.md): Bedrock-first provider selection
+- [ADR-1015](1015-bedrock-is-the-primary-provider-when-its-key-works.md): Bedrock is the primary provider when its key works, and a run that starts on Bedrock stays there
 - `src/provider.ts`, `src/copilot.ts`, `action.yml`

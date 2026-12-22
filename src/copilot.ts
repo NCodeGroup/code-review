@@ -15,14 +15,49 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Tool } from '@microsoft/copilot-sdk';
+import type { CreateSessionOptions, MessageOptions, Tool } from '@microsoft/copilot-sdk';
 import { isInside, type AgentRequest, type AgentResult, type AgentRun, type CallRecord } from './agent.ts';
 import { modelIds } from './config.ts';
+import { writeLog } from './log.ts';
 
 const outputLimit = 32_000;
 
+interface CopilotSession {
+  sendAndWait(options: MessageOptions, timeout: number): Promise<{ data: { content: string } } | undefined>;
+  disconnect(): Promise<void>;
+  rpc: {
+    usage: {
+      getMetrics(): Promise<{
+        totalPremiumRequestCost: number;
+        modelMetrics: Record<
+          string,
+          { usage: { inputTokens: number; outputTokens: number }; requests: { count: number } } | undefined
+        >;
+      }>;
+    };
+  };
+}
+
+interface CopilotClient {
+  createSession(options: CreateSessionOptions): Promise<CopilotSession>;
+  stop(): Promise<Error[]>;
+}
+
+async function createClient(home: string, token: string): Promise<CopilotClient> {
+  const { CopilotClient, RuntimeConnection } = await import('@microsoft/copilot-sdk');
+  return new CopilotClient({
+    mode: 'empty',
+    runtime: RuntimeConnection.forSpawnedStdio({
+      baseDirectory: home,
+      workingDirectory: home,
+      env: { PATH: process.env['PATH'] ?? '', HOME: home, TMPDIR: home },
+    }),
+    github: { token, useLoggedInUser: false },
+  });
+}
+
 // Copilot's structured output rejects numeric bounds, so send the remaining schema and enforce bounds locally.
-export function copilotSchema(schema: Record<string, unknown>): Record<string, unknown> {
+function copilotSchema(schema: Record<string, unknown>): Record<string, unknown> {
   const { minimum: _minimum, maximum: _maximum, ...out } = schema;
   if (out['properties'] && typeof out['properties'] === 'object' && !Array.isArray(out['properties'])) {
     out['properties'] = Object.fromEntries(
@@ -39,7 +74,7 @@ export function copilotSchema(schema: Record<string, unknown>): Record<string, u
   return out;
 }
 
-export function validateNumericBounds(schema: Record<string, unknown>, value: unknown): void {
+function validateNumericBounds(schema: Record<string, unknown>, value: unknown): void {
   if (typeof value === 'number') {
     if (typeof schema['minimum'] === 'number' && value < schema['minimum'])
       throw new Error('Response is below its minimum.');
@@ -156,7 +191,11 @@ export function copilotTools(checkout: string): Tool<{ path: string; pattern: st
   ];
 }
 
-export async function runCopilot<T>(run: AgentRun, request: AgentRequest): Promise<AgentResult<T>> {
+export async function runCopilot<T>(
+  run: AgentRun,
+  request: AgentRequest,
+  clientFactory: (home: string, token: string) => Promise<CopilotClient> = createClient,
+): Promise<AgentResult<T>> {
   const started = Date.now();
   const model = modelIds.copilot[request.tier];
   const record: CallRecord = {
@@ -177,16 +216,7 @@ export async function runCopilot<T>(run: AgentRun, request: AgentRequest): Promi
   try {
     const home = mkdtempSync(path.join(tmpdir(), 'code-review-copilot-'));
     try {
-      const { CopilotClient, RuntimeConnection } = await import('@microsoft/copilot-sdk');
-      const client = new CopilotClient({
-        mode: 'empty',
-        runtime: RuntimeConnection.forSpawnedStdio({
-          baseDirectory: home,
-          workingDirectory: home,
-          env: { PATH: process.env['PATH'] ?? '', HOME: home, TMPDIR: home },
-        }),
-        github: { token: run.copilotToken, useLoggedInUser: false },
-      });
+      const client = await clientFactory(home, run.copilotToken);
       try {
         const tools = run.checkout ? copilotTools(run.checkout) : [];
         const session = await client.createSession({
@@ -220,24 +250,36 @@ export async function runCopilot<T>(run: AgentRun, request: AgentRequest): Promi
             request.apiTimeoutMs ?? 300_000,
           );
           if (!response) throw new Error('Copilot returned no response.');
-          const output = JSON.parse(response.data.content) as T;
-          validateNumericBounds(request.schema, output);
           const metrics = await session.rpc.usage.getMetrics();
           record.copilotPremiumRequests = metrics.totalPremiumRequestCost;
           const usage = metrics.modelMetrics[model]?.usage;
           record.inputTokens = usage?.inputTokens ?? 0;
           record.outputTokens = usage?.outputTokens ?? 0;
           record.turns = metrics.modelMetrics[model]?.requests.count ?? 0;
+          const output = JSON.parse(response.data.content) as T;
+          validateNumericBounds(request.schema, output);
           record.outcome = 'success';
           return { output, records: [record] };
         } finally {
-          await session.disconnect();
+          try {
+            await session.disconnect();
+          } catch {
+            writeLog('::warning::Copilot session disconnect failed.');
+          }
         }
       } finally {
-        await client.stop();
+        try {
+          if ((await client.stop()).length) writeLog('::warning::Copilot runtime cleanup reported errors.');
+        } catch {
+          writeLog('::warning::Copilot runtime cleanup failed.');
+        }
       }
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      try {
+        rmSync(home, { recursive: true, force: true });
+      } catch {
+        writeLog('::warning::Copilot temporary directory cleanup failed.');
+      }
     }
   } catch (error) {
     const message = (error instanceof Error ? error.message : String(error)).split(run.copilotToken).join('[redacted]');
