@@ -9,6 +9,14 @@ inputs:
     description: The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (the AWS_BEARER_TOKEN_BEDROCK organization secret).
     required: false
     default: ''
+  copilot-token:
+    description: Fine-grained personal access token with Copilot Requests permission, for CODE_REVIEW_PROVIDER=copilot.
+    required: false
+    default: ''
+  anthropic-api-key:
+    description: Optional Anthropic API key, used instead of the federated login when supplied.
+    required: false
+    default: ''
   pr-path:
     description: Where the pull request's head is read, relative to the workspace. The engine fetches the reviewed commit into it, unless a workflow has already checked the head out there.
     required: false
@@ -197,7 +205,7 @@ runs:
       working-directory: ${{ github.action_path }}
       run: pnpm install --frozen-lockfile --prod --ignore-scripts
 
-    # The model credentials stay in this step's process; the agents it starts get a proxy address and a placeholder.
+    # Claude agents get a proxy and placeholder; the isolated Copilot runtime needs its own token.
     # Neither the app's private key nor a token minted from it is in this step's environment.
     # For a comment that isn't a /review, /review explain or /review teach command from someone with write access, it
     # stops here and the later steps skip. For a closed pull request it records each finding's outcome by rules, with no
@@ -212,7 +220,9 @@ runs:
         CODE_REVIEW_OUT: ${{ runner.temp }}/code-review
         CODE_REVIEW_PR_PATH: ${{ inputs.pr-path }}
         CODE_REVIEW_BASE_PATH: ${{ inputs.base-path }}
-        CODE_REVIEW_BEDROCK_KEY: ${{ github.event.action != 'closed' && inputs.bedrock-api-key || '' }}
+        CODE_REVIEW_BEDROCK_KEY: ${{ github.event.action != 'closed' && (inputs.bedrock-api-key || env.CODE_REVIEW_BEDROCK_KEY) || '' }}
+        CODE_REVIEW_COPILOT_TOKEN: ${{ github.event.action != 'closed' && (inputs.copilot-token || env.CODE_REVIEW_COPILOT_TOKEN) || '' }}
+        CODE_REVIEW_ANTHROPIC_API_KEY: ${{ github.event.action != 'closed' && (inputs.anthropic-api-key || env.CODE_REVIEW_ANTHROPIC_API_KEY) || '' }}
         CODE_REVIEW_FEDERATION_RULE_ID: ${{ inputs.federation-rule-id }}
         CODE_REVIEW_ORGANIZATION_ID: ${{ inputs.organization-id }}
         CODE_REVIEW_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}

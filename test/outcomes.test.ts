@@ -1101,10 +1101,9 @@ test('the caller triggers on closed, and the action gives a closed run no model 
   const caller = readme.slice(callerStart, readme.indexOf('\n```', callerStart));
   assertOutcomesJob(caller, 'README');
   const action = readFileSync(new URL('../action.yml', import.meta.url), 'utf8');
-  assert.match(
-    action,
-    /CODE_REVIEW_BEDROCK_KEY: \$\{\{ github\.event\.action != 'closed' && inputs\.bedrock-api-key \|\| '' \}\}/,
-  );
+  for (const name of ['CODE_REVIEW_BEDROCK_KEY', 'CODE_REVIEW_ANTHROPIC_API_KEY', 'CODE_REVIEW_COPILOT_TOKEN']) {
+    assert.match(action, new RegExp(`${name}: \\$\\{\\{ github\\.event\\.action != 'closed' && .* \\|\\| '' \\}\\}`));
+  }
 });
 
 test("this repository's workflow triggers on closed exactly when its pin is a release that records outcomes", () => {

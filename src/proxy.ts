@@ -33,11 +33,13 @@ interface Upstream {
 }
 
 async function upstreamFor(url: string, credentials: Credentials): Promise<Upstream | undefined> {
-  if (url.startsWith('/anthropic/') && credentials.anthropic) {
+  if (url.startsWith('/anthropic/') && (credentials.anthropic || credentials.anthropicKey)) {
     return {
       host: 'api.anthropic.com',
       path: url.slice('/anthropic'.length),
-      headers: { authorization: `Bearer ${await credentials.anthropic.token()}` },
+      headers: credentials.anthropicKey
+        ? { 'x-api-key': credentials.anthropicKey }
+        : { authorization: `Bearer ${await credentials.anthropic!.token()}` },
     };
   }
   if (url.startsWith('/bedrock/') && credentials.bedrockKey) {

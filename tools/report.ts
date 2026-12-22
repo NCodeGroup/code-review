@@ -41,7 +41,8 @@ export const maxIssuePages = 10;
 
 const outcomes = ['fixed', 'dismissed', 'acknowledged', 'ignored'] as const satisfies readonly Outcome[];
 const providers = ['anthropic', 'bedrock'] as const satisfies readonly Provider[];
-const providerLabel: Record<Provider, string> = { anthropic: 'Claude API', bedrock: 'Amazon Bedrock' };
+type UsdProvider = (typeof providers)[number];
+const providerLabel: Record<UsdProvider, string> = { anthropic: 'Claude API', bedrock: 'Amazon Bedrock' };
 // A finding whose marker names no reviewer.
 export const unattributed = '(unattributed)';
 
@@ -180,7 +181,7 @@ export async function listClosedPulls(
 }
 
 export interface Review {
-  provider: Provider;
+  provider: UsdProvider;
   costUsd: number;
 }
 
@@ -205,12 +206,13 @@ function isCost(value: unknown): value is number {
 
 // The reviews one bot comment records.
 function commentReviews(body: string): { reviews: Review[]; unknown: number } {
-  const reviews = reviewRecords(body).flatMap((record) =>
-    providers.includes(record.provider) && isCost(record.costUsd)
+  const records = reviewRecords(body);
+  const reviews = records.flatMap((record) =>
+    (record.provider === 'anthropic' || record.provider === 'bedrock') && isCost(record.costUsd)
       ? [{ provider: record.provider, costUsd: record.costUsd }]
       : [],
   );
-  if (reviews.length) return { reviews, unknown: 0 };
+  if (records.length) return { reviews, unknown: records.length - reviews.length };
   if (body.startsWith(summaryMarker)) {
     const line = visibleCost.exec(body);
     if (line)
@@ -282,7 +284,7 @@ export interface RepositoryTally extends Tally {
 
 export interface Totals extends RepositoryTally {
   // The cost split by provider.
-  cost: Record<Provider, number>;
+  cost: Record<UsdProvider, number>;
   // The cost of the pull requests with outcomes, which cost per fixed finding divides.
   outcomeCostUsd: number;
   unknownCost: number;
@@ -541,7 +543,7 @@ export function reportBody(data: ReportData, previous: ReportData | undefined, n
   );
   if (t.unknownCost)
     lines.push(
-      `${t.unknownCost} review${t.unknownCost === 1 ? '' : 's'} from before summaries recorded their cost ${t.unknownCost === 1 ? 'is' : 'are'} left out of it.`,
+      `${t.unknownCost} review${t.unknownCost === 1 ? '' : 's'} without a recorded dollar cost ${t.unknownCost === 1 ? 'is' : 'are'} left out of the dollar totals.`,
     );
 
   lines.push('', '### By reviewer', '');

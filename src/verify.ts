@@ -56,7 +56,7 @@ export interface VerificationCall {
   // once verification renumbered the findings; postedAs is absent for a refuted finding.
   findings: (Pick<ReviewedFinding, 'id' | 'severity' | 'file' | 'line' | 'title'> & { postedAs?: string })[];
   verifications: Verification[];
-  costUsd: number;
+  costUsd: number | null;
   error?: string;
   // The run's cost ceiling skipped the call: it made no model call.
   skipped?: true;
@@ -394,7 +394,7 @@ export async function verifyFindings(input: VerificationInput): Promise<Verifica
         file: batch[0]!.file,
         findings,
         verifications,
-        costUsd: totalCost(result.records),
+        costUsd: input.run.provider === 'copilot' ? null : totalCost(result.records),
         ...(result.error ? { error: result.error } : {}),
       },
     };
@@ -415,9 +415,9 @@ export async function verifyFindings(input: VerificationInput): Promise<Verifica
   const checked = batches.flat().length;
   const failed = done.filter((d) => d.call.error).length;
   const skipped = done.filter((d) => d.call.skipped).length;
-  const cost = done.reduce((sum, d) => sum + d.call.costUsd, 0);
+  const cost = done.reduce((sum, d) => sum + (d.call.costUsd ?? 0), 0);
   input.log(
-    `Verification: ${checked} findings in ${batches.length} calls; ${count('confirmed')} confirmed, ${applied.refuted.length} refuted, ${checked - count('confirmed') - applied.refuted.length} kept as questions or unverified${failed ? ` (${failed} calls failed)` : ''}${skipped ? ` (${skipped} calls skipped at the run's cost ceiling)` : ''} $${cost.toFixed(3)}`,
+    `Verification: ${checked} findings in ${batches.length} calls; ${count('confirmed')} confirmed, ${applied.refuted.length} refuted, ${checked - count('confirmed') - applied.refuted.length} kept as questions or unverified${failed ? ` (${failed} calls failed)` : ''}${skipped ? ` (${skipped} calls skipped at the run's cost ceiling)` : ''} ${input.run.provider === 'copilot' ? '(Copilot dollar cost unavailable)' : `$${cost.toFixed(3)}`}`,
   );
   const trace = done.map(({ call }) => ({
     ...call,

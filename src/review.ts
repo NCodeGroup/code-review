@@ -1157,7 +1157,7 @@ async function finishReview(
       log,
       enabled: verificationOn(undefined, (message) => log(`::warning::${message}`)) && depth !== 'light',
       ...(depth === 'deep' ? { deep: sensitiveMatcher(gathered.sensitive) } : {}),
-      ceiling: { limit: ceiling, spent },
+      ...(reviewRun.provider === 'copilot' ? {} : { ceiling: { limit: ceiling, spent } }),
       agent,
     },
   );
@@ -1305,7 +1305,7 @@ async function runReviewers(
     ]
       .filter(Boolean)
       .join(', ');
-    if (spent() >= ceiling) {
+    if (reviewRun.provider !== 'copilot' && spent() >= ceiling) {
       log(`  ${name}${where ? ` (${where})` : ''}: skipped (${runBudgetReason})`);
       outcomeOf.set(job, { name, status: 'skipped', findings: [], error: runBudgetReason });
       return;
@@ -1325,7 +1325,7 @@ async function runReviewers(
     const reported = result.output?.findings ?? [];
     const kept = reported.filter((f) => f.confidence >= minConfidence);
     log(
-      `  ${name}${where ? ` (${where})` : ''}: ${result.error ? `failed (${result.error})` : `${kept.length} findings${reported.length > kept.length ? ` (${reported.length - kept.length} below ${minConfidence} confidence dropped)` : ''}`} $${cost.toFixed(3)}`,
+      `  ${name}${where ? ` (${where})` : ''}: ${result.error ? `failed (${result.error})` : `${kept.length} findings${reported.length > kept.length ? ` (${reported.length - kept.length} below ${minConfidence} confidence dropped)` : ''}`} ${reviewRun.provider === 'copilot' ? '(Copilot dollar cost unavailable)' : `$${cost.toFixed(3)}`}`,
     );
     outcomeOf.set(
       job,

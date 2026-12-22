@@ -86,7 +86,7 @@ export interface Results {
   skipped: string[];
   synthesisModel: string;
   calls: CallRecord[];
-  costUsd: number;
+  costUsd: number | null;
   durationMs: number;
   notShown: string[];
   // Changed files the repository's config.yml skip: leaves out of the review.
@@ -181,10 +181,15 @@ export function topSeverity(findings: Pick<Finding, 'severity'>[]): Severity | u
 }
 
 // The summary comment names a provider as a label ("$0.12 on Claude API"); the check run's sentence takes the article.
-const providerLabel: Record<Provider, string> = { anthropic: 'Claude API', bedrock: 'Amazon Bedrock' };
+const providerLabel: Record<Provider, string> = {
+  anthropic: 'Claude API',
+  bedrock: 'Amazon Bedrock',
+  copilot: 'GitHub Copilot',
+};
 const providerName: Record<Provider, string> = {
   anthropic: `the ${providerLabel.anthropic}`,
   bedrock: providerLabel.bedrock,
+  copilot: providerLabel.copilot,
 };
 
 // The calls and cost on each provider the run used, in the order it used them.
@@ -197,13 +202,22 @@ export function costsByProvider(calls: CallRecord[]): { provider: Provider; call
       out.push(entry);
     }
     entry.calls++;
-    entry.costUsd += call.costUsd;
+    entry.costUsd += call.costUsd ?? 0;
   }
   return out;
 }
 
 // "$0.69 on Amazon Bedrock", or for a run that switched partway "$0.12 on the Claude API and $0.57 on Amazon Bedrock".
 function costLine(results: Results, names: Record<Provider, string>): string {
+  if (results.provider === 'copilot') {
+    const calls = results.calls.map((call) => call.copilotPremiumRequests);
+    const total =
+      calls.length > 0 && calls.every((cost) => cost !== undefined)
+        ? `${calls.reduce<number>((sum, cost) => sum + (cost ?? 0), 0).toFixed(2)} premium requests`
+        : 'premium request usage unavailable';
+    return `${total} on ${names.copilot}; dollar cost unavailable`;
+  }
+  if (results.costUsd === null) return `dollar cost unavailable on ${names[results.provider]}`;
   if (!results.switchedToBedrock) return `$${results.costUsd.toFixed(2)} on ${names[results.provider]}`;
   return costsByProvider(results.calls)
     .map((e) => `$${e.costUsd.toFixed(2)} on ${names[e.provider]}`)
@@ -270,7 +284,7 @@ export function markerJson(value: unknown): string {
 export interface ReviewRecord {
   head: string;
   provider: Provider;
-  costUsd: number;
+  costUsd: number | null;
   synthesisModel: string;
   // Each reviewer's model, by reviewer name.
   models: Record<string, string>;
@@ -284,7 +298,7 @@ export function reviewMarker(
   const record: ReviewRecord = {
     head: results.headSha,
     provider: results.provider,
-    costUsd: Math.round(results.costUsd * 10_000) / 10_000,
+    costUsd: results.costUsd === null ? null : Math.round(results.costUsd * 10_000) / 10_000,
     synthesisModel: results.synthesisModel,
     models: Object.fromEntries(results.reviewers.filter((r) => r.model).map((r) => [r.name, r.model])),
   };
@@ -746,12 +760,13 @@ export function checkText(results: Results): string {
 
   // A reviewer of a pull request reviewed in parts makes one call per part.
   const costs = new Map<string, number>();
-  for (const c of results.calls) costs.set(c.role, (costs.get(c.role) ?? 0) + c.costUsd);
-  const reviewers = ['### Reviewers', '', ...reviewerTable(results.reviewers, costs)];
+  for (const c of results.calls) costs.set(c.role, (costs.get(c.role) ?? 0) + (c.costUsd ?? 0));
+  const costCell = (amount: number) => (results.provider === 'copilot' ? 'n/a' : `$${amount.toFixed(3)}`);
+  const reviewers = ['### Reviewers', '', ...reviewerTable(results.reviewers, costs, results.provider === 'copilot')];
   for (const role of ['selection', 'synthesis', 'verification']) {
     if (costs.has(role))
       reviewers.push(
-        `| ${role} | ${shortModel(callModels(results.calls, role)) || '—'} | ran | | $${costs.get(role)!.toFixed(3)} |`,
+        `| ${role} | ${shortModel(callModels(results.calls, role)) || '—'} | ran | | ${costCell(costs.get(role)!)} |`,
       );
   }
   const providers: string[] = [];
@@ -855,13 +870,13 @@ function shadowSection(results: Results, costs: Map<string, number>, room: numbe
     '',
   ];
   if (shadow.reviewers.length) {
-    head.push(...reviewerTable(shadow.reviewers, costs), '');
+    head.push(...reviewerTable(shadow.reviewers, costs, results.provider === 'copilot'), '');
   }
   const tail: string[] = [];
   if (shadow.prompts.length) {
     const cost = [...costs].filter(([role]) => role.startsWith('shadow-prompt:')).reduce((sum, [, c]) => sum + c, 0);
     tail.push(
-      `Shadow prompts ran on this review beside the live ones: ${shadow.prompts.map((p) => `\`prompts/${p}.shadow.md\``).join(', ')}, $${cost.toFixed(3)}. Their outputs are only in the trace.`,
+      `Shadow prompts ran on this review beside the live ones: ${shadow.prompts.map((p) => `\`prompts/${p}.shadow.md\``).join(', ')}, ${results.provider === 'copilot' ? 'dollar cost unavailable' : `$${cost.toFixed(3)}`}. Their outputs are only in the trace.`,
       '',
     );
   }
@@ -900,13 +915,13 @@ function shadowSection(results: Results, costs: Map<string, number>, room: numbe
 }
 
 // The live and the shadow reviewers' tables share one row format.
-function reviewerTable(reviewers: ReviewerResult[], costs: Map<string, number>): string[] {
+function reviewerTable(reviewers: ReviewerResult[], costs: Map<string, number>, noUsd = false): string[] {
   return [
     '| Reviewer | Model | Status | Findings | Cost |',
     '|---|---|---|---|---|',
     ...reviewers.map(
       (r) =>
-        `| ${cell(r.name)} | ${shortModel(r.model) || '—'} | ${r.status}${r.error ? `: ${cell(r.error).slice(0, 80)}` : ''} | ${r.findingCount} | $${(costs.get(`reviewer:${r.name}`) ?? 0).toFixed(3)} |`,
+        `| ${cell(r.name)} | ${shortModel(r.model) || '—'} | ${r.status}${r.error ? `: ${cell(r.error).slice(0, 80)}` : ''} | ${r.findingCount} | ${noUsd ? 'n/a' : `$${(costs.get(`reviewer:${r.name}`) ?? 0).toFixed(3)}`} |`,
     ),
   ];
 }

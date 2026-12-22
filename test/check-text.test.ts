@@ -59,6 +59,17 @@ const call = (role: string, provider: CallRecord['provider'], costUsd: number): 
 });
 
 const findings = (n: number) => Array.from({ length: n }, (_, i) => finding(i + 1));
+
+test('Copilot results report premium usage rather than a zero-dollar review', () => {
+  const results = resultsWith({
+    provider: 'copilot',
+    costUsd: null,
+    calls: [{ ...call('selection', 'copilot', 0), costUsd: null, copilotPremiumRequests: 2 }],
+  });
+  assert.match(checkSummary(results), /2\.00 premium requests.*dollar cost unavailable/i);
+  assert.match(checkText(results), /\| selection \|.*\| n\/a \|/);
+  assert.doesNotMatch(checkText(results), /\$0\.000/);
+});
 const raised = (n: number) =>
   findings(n).map((f) => ({
     ...f,

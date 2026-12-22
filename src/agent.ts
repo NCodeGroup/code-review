@@ -51,6 +51,7 @@ export interface AgentRun {
   // the system prompt, so a folder of their own would give each reviewer a different prompt prefix and no shared cache.
   workdir?: string;
   fallback?: BedrockFallback;
+  copilotToken?: string;
   // The Agent SDK's query; tests pass a fake.
   query?: QueryFunction;
 }
@@ -61,6 +62,7 @@ export function withoutTools(run: AgentRun): AgentRun {
     provider: run.provider,
     proxyUrl: run.proxyUrl,
     ...(run.fallback ? { fallback: run.fallback } : {}),
+    ...(run.copilotToken ? { copilotToken: run.copilotToken } : {}),
     ...(run.query ? { query: run.query } : {}),
   };
 }
@@ -69,7 +71,8 @@ export interface CallRecord {
   role: string;
   provider: Provider;
   model: string;
-  costUsd: number;
+  costUsd: number | null;
+  copilotPremiumRequests?: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -91,7 +94,7 @@ export interface AgentResult<T> {
 }
 
 export function totalCost(records: CallRecord[]): number {
-  return records.reduce((sum, r) => sum + r.costUsd, 0);
+  return records.reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
 }
 
 // The model of the role's last call: after a rerun on Bedrock, the Bedrock model rather than the refused one.
@@ -230,6 +233,10 @@ function promptInput(prompt: string | string[]): string | AsyncIterable<SDKUserM
 // fallback, it switches the whole run to Bedrock and reruns the request there, on the same tier. A run on Bedrock
 // never moves to the Claude API.
 export async function runAgent<T>(run: AgentRun, request: AgentRequest): Promise<AgentResult<T>> {
+  if (run.provider === 'copilot') {
+    const { runCopilot } = await import('./copilot.ts');
+    return runCopilot<T>(run, request);
+  }
   const provider = run.fallback?.switched ? 'bedrock' : run.provider;
   const first = await callOnce<T>({ ...run, provider }, request);
   if (provider !== 'anthropic' || !run.fallback || first.error === undefined || !first.creditsRanOut) {

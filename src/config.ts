@@ -3,7 +3,7 @@
 
 // Models, prices and limits for the baseline setup: Haiku specialists, Opus selection and synthesis.
 
-export type Provider = 'anthropic' | 'bedrock';
+export type Provider = 'anthropic' | 'bedrock' | 'copilot';
 export type ModelTier = 'haiku' | 'sonnet' | 'opus';
 
 export const modelIds: Record<Provider, Record<ModelTier, string>> = {
@@ -14,6 +14,7 @@ export const modelIds: Record<Provider, Record<ModelTier, string>> = {
     sonnet: 'global.anthropic.claude-sonnet-5-5',
     opus: 'global.anthropic.claude-opus-5-5',
   },
+  copilot: { haiku: 'claude-haiku-5.5', sonnet: 'claude-sonnet-5.5', opus: 'claude-opus-5.5' },
 };
 
 export const bedrockRegion = 'us-west-2';

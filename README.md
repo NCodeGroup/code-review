@@ -1,5 +1,5 @@
 # code-review
-AI pull request review for NCodeGroup repositories: a GitHub composite action on the Claude Agent SDK
+AI pull request review for NCodeGroup repositories: a GitHub composite action with Claude and Copilot providers
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16752/badge)](https://www.bestpractices.dev/projects/16752)
 
@@ -15,9 +15,10 @@ Issues and discussion are welcome, and code is by invitation while the design se
 
 ## How a review runs
 
-The agents run on the Claude Agent SDK with no settings, hooks, MCP servers or CLAUDE.md from anywhere, only Read, Grep
+Claude agents run on the Claude Agent SDK with no settings, hooks, MCP servers or CLAUDE.md from anywhere, only Read, Grep
 and Glob, and a hook that refuses any path outside the pull request's checkout after resolving symlinks. Their
-environment holds no secret: model calls go through a localhost proxy that adds the credentials. The app's private key
+environment holds no secret: model calls go through a localhost proxy that adds the credentials. Copilot uses an isolated
+runtime with only checkout read, search and list tools; its runtime needs the Copilot token. The app's private key
 reaches only the steps that mint its token: one before the review, whose token only the acknowledgement uses, revoked by
 the acknowledgement and again by a step that always runs, both before the review step starts, and one after the agents
 exit. Each token can write check runs and pull request comments on the one repository under review, and neither is ever
@@ -64,7 +65,7 @@ A rule in the learned guidance (`guidance/`) that came only from instruction fil
 
 `api-compat` joins every review that changes a public or protected member of a public type in a C# file of a packed project, one with a `PublicAPI.Shipped.txt` beside its `.csproj` or `IsPackable` set to true, as the default branch has them. To tell which member a changed line is in, the engine reads the file at the head by its braces, with comments, strings and preprocessor lines masked out, not by its indentation, so unusual formatting doesn't misplace a change. A file whose braces don't balance, such as one whose `#if` branches each open a brace, can't be read that way, so every changed line in it counts as public and `api-compat` joins.
 
-Each model call has its own cost cap, and a whole review has a **cost ceiling** that guards against a runaway review only: $8 plus $4 for each part of the diff, so $12 for most pull requests and $32 for one reviewed in six parts, far above the $0.60 to $2.10 a normal review costs and the $6 to $7 of a 2 MB pull request. Once the calls so far reach it, the reviewer and rule-check calls that haven't started are skipped, each such reviewer shows `skipped: run budget` in the check run, synthesis still runs on what was found, verification calls that haven't started are skipped too, leaving their findings unverified, and the summary warns that the review is incomplete and doesn't approve. Shadow calls count toward it too, but the shadow-prompt twins start after every live reviewer call, and a skipped shadow reviewer doesn't make the review incomplete. To change it, set `CODE_REVIEW_MAX_RUN_USD` to a positive number of dollars in the calling job's `env`; any other value warns and keeps the default.
+On Bedrock and the Claude API, each model call has its own cost cap, and a whole review has a **cost ceiling** that guards against a runaway review only: $8 plus $4 for each part of the diff, so $12 for most pull requests and $32 for one reviewed in six parts, far above the $0.60 to $2.10 a normal review costs and the $6 to $7 of a 2 MB pull request. Once the calls so far reach it, the reviewer and rule-check calls that haven't started are skipped, each such reviewer shows `skipped: run budget` in the check run, synthesis still runs on what was found, verification calls that haven't started are skipped too, leaving their findings unverified, and the summary warns that the review is incomplete and doesn't approve. Shadow calls count toward it too, but the shadow-prompt twins start after every live reviewer call, and a skipped shadow reviewer doesn't make the review incomplete. To change it, set `CODE_REVIEW_MAX_RUN_USD` to a positive number of dollars in the calling job's `env`; any other value warns and keeps the default. Copilot does not report dollar cost and these dollar caps do not apply to it; Copilot premium request usage is reported where available.
 
 **Verification** is on by default; `CODE_REVIEW_VERIFICATION=off` turns it off. It is a stage after synthesis: each blocker and should-fix it merged goes to a Sonnet call, or an Opus call for a deep review's sensitive files, with Read, Grep and Glob in the checkout, behind the same path guard as the reviewers, with its diff hunk and its reviewers' charters, a file's findings per call at up to $0.50 each ($1 on Opus). The call proves or refutes the finding with a concrete code path. A confirmed finding stays, with the path added to its evidence; a refuted one is dropped and listed in the check run under "Refuted by verification", with the reason, but only when the refutation cites a line of the checkout outside the lines the pull request adds, and never a blocker or a `security` finding: those, and a refutation that rests on the change's own lines, stay as a question one severity lower, with the refutation in the evidence; one it can neither prove nor refute stays as a question, one severity lower. Nits aren't verified. The summary, which synthesis wrote before verification, gets a sentence that names the findings verification refuted and dropped, and counts separately the ones it couldn't settle and the refuted ones it kept, both now questions one severity lower. Verification never makes a review an approval: a request for changes with no blocker or should-fix left becomes a comment, since a verifier misled by the change's own code can refute a real finding. A [re-review](#re-reviews)'s findings go through it too. Verification calls count toward the cost ceiling: once the run's spending reaches it, the calls that haven't started are skipped, but the ones already running finish, so a review can end past it, as with the reviewer calls. The calls show as `verification` in the check run's cost table and the trace records each one. The smoke evals of 2026-11-01 caught as much with it on as off, with 0 must-not flags either way, at 5 blockers and should-fixes against 7 and 8, for about 3% more ([#41](https://github.com/NCodeGroup/code-review/issues/41)).
 
@@ -228,6 +229,8 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 |---|---|---|---|
 | `app-private-key` | yes | none | The NCode Review app's private key (the `NCODE_REVIEW_APP_PRIVATE_KEY` organization secret). |
 | `bedrock-api-key` | no | `''` | The Bedrock API key the review pays with whenever Bedrock accepts it; without it, or when Bedrock refuses or throttles it, the plan's API credits pay (`AWS_BEARER_TOKEN_BEDROCK`). |
+| `copilot-token` | no | `''` | Fine-grained personal access token with Copilot Requests permission, for the Copilot provider. |
+| `anthropic-api-key` | no | `''` | Anthropic API key, used instead of the federated login when supplied. |
 | `pr-path` | no | `pr` | Where the pull request's head is read, relative to the workspace. |
 | `base-path` | no | `base` | Where the default branch is checked out, relative to the workspace. |
 | `github-token` | no | `${{ github.token }}` | A read-only token the engine reads the pull request, its issues and its comments with. |
@@ -240,6 +243,25 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | `approver-private-key` | no | | The NCode Review Approver app's private key, from the repository's code-review environment; with `approve` on, the approval is submitted as the approver, which meets a required approval. |
 | `approver-client-id` | no | `Iv23liDPFX1K6NjGIr9i` | The NCode Review Approver app's client ID. |
 | `review-forks` | no | `false` | Reviews a pull request from a fork when it opens or reopens as ready for review, when it's marked ready, and on a writer's `/review`; never a fork's draft automatically, and never as an approval. See [Pull requests from forks](#pull-requests-from-forks). |
+
+Set `CODE_REVIEW_PROVIDER` on the calling action step to `auto` (the default), `bedrock`, `anthropic` or `copilot`.
+`auto` retains the Bedrock-first behavior described above. An explicit provider does not fall back to another one;
+a missing or refused credential fails the run. `anthropic` uses an API key if supplied, otherwise its existing
+federated login. For a Copilot pilot, add these to the existing action step:
+
+```yaml
+env:
+  CODE_REVIEW_PROVIDER: copilot
+with:
+  copilot-token: ${{ secrets.COPILOT_PILOT_TOKEN }}
+```
+
+The token must belong to a user with Copilot access and have the fine-grained **Copilot Requests: read** account
+permission. The equivalent environment variables `CODE_REVIEW_BEDROCK_KEY`, `CODE_REVIEW_ANTHROPIC_API_KEY` and
+`CODE_REVIEW_COPILOT_TOKEN` may be supplied instead of the respective inputs; a nonempty input takes precedence. Keep
+secrets scoped to the review step. Copilot checkout file reads currently require a Linux runner. Switch a pilot back to
+`bedrock` or `auto` without removing the Bedrock credential. Copilot premium requests are charged under the token
+owner's entitlement; the existing USD spending limits do not limit them.
 
 The action has no outputs. A caller needs:
 

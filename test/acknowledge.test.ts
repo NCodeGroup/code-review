@@ -1141,8 +1141,10 @@ test('action.yml keeps the app key and every app token out of the review step', 
   const reviewStep = steps.find((s) => s.id === 'review');
   assert.ok(reviewStep);
   assert.deepEqual(Object.keys(reviewStep.env).sort(), [
+    'CODE_REVIEW_ANTHROPIC_API_KEY',
     'CODE_REVIEW_BASE_PATH',
     'CODE_REVIEW_BEDROCK_KEY',
+    'CODE_REVIEW_COPILOT_TOKEN',
     'CODE_REVIEW_FEDERATION_RULE_ID',
     'CODE_REVIEW_GITHUB_TOKEN',
     'CODE_REVIEW_ORGANIZATION_ID',

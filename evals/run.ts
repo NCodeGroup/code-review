@@ -344,7 +344,7 @@ export function tallyCase(
 ): { reviewCost: number; caseCost: number } {
   if (precision) tally.precisions.push(precision);
   tally.findingsPerCase.push(outcome.findings.length);
-  const reviewCost = outcome.calls.reduce((sum, call) => sum + call.costUsd, 0);
+  const reviewCost = outcome.calls.reduce((sum, call) => sum + (call.costUsd ?? 0), 0);
   tally.reviewCosts.push(reviewCost);
   return { reviewCost, caseCost: totalCost(calls) };
 }

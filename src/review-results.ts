@@ -98,7 +98,7 @@ export function buildResults(outcome: Review, context: ReviewContext): Results {
     skipped: outcome.skipped,
     synthesisModel: lastModel(outcome.calls, 'synthesis'),
     calls: outcome.calls,
-    costUsd: totalCost(outcome.calls),
+    costUsd: context.provider === 'copilot' ? null : totalCost(outcome.calls),
     durationMs: context.durationMs,
     notShown: context.notShown,
     ...(context.skippedByConfig ? { skippedByConfig: context.skippedByConfig } : {}),

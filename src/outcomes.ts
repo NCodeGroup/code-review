@@ -335,7 +335,7 @@ export async function collectOutcomes(
       reviewers: finding.reviewers,
       severity: finding.severity,
       outcome,
-      ...(review ? { costUsd: review.costUsd, provider: review.provider } : {}),
+      ...(review ? { ...(review.costUsd === null ? {} : { costUsd: review.costUsd }), provider: review.provider } : {}),
       ...(model ? { model } : {}),
     });
   }

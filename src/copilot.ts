@@ -1,0 +1,214 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+import { execFileSync } from 'node:child_process';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Tool } from '@microsoft/copilot-sdk';
+import { isInside, type AgentRequest, type AgentResult, type AgentRun, type CallRecord } from './agent.ts';
+import { modelIds } from './config.ts';
+
+const outputLimit = 32_000;
+
+function safePath(root: string, value: string): string {
+  const resolved = path.resolve(root, value);
+  const relative = path.relative(root, resolved);
+  if (relative.split(path.sep).includes('.git') || !isInside(root, resolved))
+    throw new Error('Only files inside the checkout may be read.');
+  const actual = realpathSync(resolved);
+  if (path.relative(realpathSync(root), actual).split(path.sep).includes('.git'))
+    throw new Error('Git metadata may not be read.');
+  return actual;
+}
+
+export function copilotTools(checkout: string): Tool<{ path: string; pattern: string }>[] {
+  const schema = {
+    type: 'object',
+    properties: { path: { type: 'string' }, pattern: { type: 'string' } },
+    required: ['path', 'pattern'],
+    additionalProperties: false,
+  };
+  return [
+    {
+      name: 'read_checkout',
+      description: 'Read a file in the checkout. Use path for the file and leave pattern empty.',
+      parameters: schema,
+      skipPermission: true,
+      handler: ({ path: file }) => {
+        const resolved = safePath(checkout, file);
+        const fd = openSync(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        try {
+          if (!fstatSync(fd).isFile()) throw new Error('Not a regular file.');
+          if (process.platform !== 'linux') throw new Error('Checkout file reads require Linux.');
+          safePath(checkout, realpathSync(`/proc/self/fd/${fd}`));
+          const buffer = Buffer.alloc(outputLimit + 1);
+          const size = readSync(fd, buffer, 0, buffer.length, 0);
+          return (
+            buffer.subarray(0, Math.min(size, outputLimit)).toString('utf8') +
+            (size > outputLimit ? '\n[truncated]' : '')
+          );
+        } finally {
+          closeSync(fd);
+        }
+      },
+    },
+    {
+      name: 'search_checkout',
+      description: 'Search tracked checkout files with a Git extended regular expression in pattern; leave path empty.',
+      parameters: schema,
+      skipPermission: true,
+      handler: ({ pattern }) => {
+        if (!pattern || pattern.length > 1000 || pattern.includes('\0')) throw new Error('Invalid search pattern.');
+        try {
+          return execFileSync(
+            'git',
+            ['-C', checkout, 'grep', '--no-color', '-n', '-I', '-E', '-e', pattern, '--', '.'],
+            {
+              encoding: 'utf8',
+              timeout: 10_000,
+              maxBuffer: 1024 * 1024,
+              env: {
+                PATH: process.env['PATH'] ?? '',
+                HOME: tmpdir(),
+                GIT_CONFIG_NOSYSTEM: '1',
+                GIT_CONFIG_GLOBAL: '/dev/null',
+                GIT_TERMINAL_PROMPT: '0',
+                GIT_OPTIONAL_LOCKS: '0',
+              },
+            },
+          ).slice(0, outputLimit);
+        } catch (error) {
+          if (typeof error === 'object' && error !== null && 'status' in error && error.status === 1)
+            return 'No matches.';
+          throw error;
+        }
+      },
+    },
+    {
+      name: 'list_checkout',
+      description: 'List checkout paths matching a glob pattern; leave path empty.',
+      parameters: schema,
+      skipPermission: true,
+      handler: ({ pattern }) => {
+        if (!pattern || pattern.length > 1000 || path.isAbsolute(pattern) || pattern.split('/').includes('..'))
+          throw new Error('Invalid glob pattern.');
+        const found: string[] = [];
+        const dirs = [''];
+        let visited = 0;
+        while (dirs.length && visited < 20_000 && found.length < 500) {
+          const dir = dirs.pop()!;
+          for (const entry of readdirSync(path.join(checkout, dir), { withFileTypes: true })) {
+            if (++visited > 20_000) break;
+            if (entry.name === '.git' || entry.isSymbolicLink()) continue;
+            const name = path.join(dir, entry.name);
+            if (path.matchesGlob(name, pattern)) found.push(name);
+            if (entry.isDirectory()) dirs.push(name);
+          }
+        }
+        return found.join('\n').slice(0, outputLimit);
+      },
+    },
+  ];
+}
+
+export async function runCopilot<T>(run: AgentRun, request: AgentRequest): Promise<AgentResult<T>> {
+  const started = Date.now();
+  const model = modelIds.copilot[request.tier];
+  const record: CallRecord = {
+    role: request.role,
+    provider: 'copilot',
+    model,
+    costUsd: null,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    turns: 0,
+    durationMs: 0,
+    startedAt: started,
+    outcome: 'error',
+  };
+  if (!run.copilotToken) return { output: undefined, records: [record], error: 'Copilot token is missing.' };
+  try {
+    const home = mkdtempSync(path.join(tmpdir(), 'code-review-copilot-'));
+    try {
+      const { CopilotClient, RuntimeConnection } = await import('@microsoft/copilot-sdk');
+      const client = new CopilotClient({
+        mode: 'empty',
+        runtime: RuntimeConnection.forSpawnedStdio({
+          baseDirectory: home,
+          workingDirectory: home,
+          env: { PATH: process.env['PATH'] ?? '', HOME: home, TMPDIR: home },
+        }),
+        github: { token: run.copilotToken, useLoggedInUser: false },
+      });
+      try {
+        const tools = run.checkout ? copilotTools(run.checkout) : [];
+        const session = await client.createSession({
+          model,
+          workingDirectory: home,
+          systemMessage: { mode: 'replace', content: request.systemPrompt },
+          tools: { definitions: tools, availableTools: tools.map((tool) => `custom:${tool.name}`) },
+          instructions: { skipCustomInstructions: true },
+          execution: { maxToolTurns: request.maxTurns },
+          state: { infiniteSessions: { enabled: false }, enableCrossSessionStore: false },
+          ...(request.effort ? { inference: { reasoningEffort: request.effort } } : {}),
+          events: {
+            streaming: true,
+            onEvent: (event) => {
+              if (
+                record.firstResponseMs === undefined &&
+                (event.type === 'assistant.message_delta' || event.type === 'assistant.message')
+              ) {
+                record.firstResponseMs = Date.now() - started;
+                request.onFirstResponse?.();
+              }
+            },
+          },
+        });
+        try {
+          const response = await session.sendAndWait(
+            {
+              prompt: Array.isArray(request.prompt) ? request.prompt.join('\n\n') : request.prompt,
+              responseSchema: request.schema,
+            },
+            request.apiTimeoutMs ?? 300_000,
+          );
+          if (!response) throw new Error('Copilot returned no response.');
+          const output = JSON.parse(response.data.content) as T;
+          const metrics = await session.rpc.usage.getMetrics();
+          record.copilotPremiumRequests = metrics.totalPremiumRequestCost;
+          const usage = metrics.modelMetrics[model]?.usage;
+          record.inputTokens = usage?.inputTokens ?? 0;
+          record.outputTokens = usage?.outputTokens ?? 0;
+          record.turns = metrics.modelMetrics[model]?.requests.count ?? 0;
+          record.outcome = 'success';
+          return { output, records: [record] };
+        } finally {
+          await session.disconnect();
+        }
+      } finally {
+        await client.stop();
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)).split(run.copilotToken).join('[redacted]');
+    record.outcome = 'error';
+    return { output: undefined, records: [record], error: message };
+  } finally {
+    record.durationMs = Date.now() - started;
+  }
+}

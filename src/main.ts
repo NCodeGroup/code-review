@@ -61,6 +61,10 @@ function takeCredentials(): Credentials {
   const credentials = run.credentials;
   const bedrockKey = take('CODE_REVIEW_BEDROCK_KEY');
   if (bedrockKey) credentials.bedrockKey = bedrockKey;
+  const copilotToken = take('CODE_REVIEW_COPILOT_TOKEN');
+  if (copilotToken) credentials.copilotToken = copilotToken;
+  const anthropicKey = take('CODE_REVIEW_ANTHROPIC_API_KEY');
+  if (anthropicKey) credentials.anthropicKey = anthropicKey;
   const requestUrl = take('ACTIONS_ID_TOKEN_REQUEST_URL');
   const requestToken = take('ACTIONS_ID_TOKEN_REQUEST_TOKEN');
   if (requestUrl && requestToken && process.env['CODE_REVIEW_FEDERATION_RULE_ID']) {
@@ -154,13 +158,18 @@ async function answer(
         provider: choice.provider,
         proxyUrl: proxy.url,
         checkout: prPath,
+        ...(choice.provider === 'copilot' && credentials.copilotToken
+          ? { copilotToken: credentials.copilotToken }
+          : {}),
         ...(fallback ? { fallback } : {}),
       };
       const result = await explainFinding(run, systemPrompt, { found, question: command.question, headSha });
       if (fallback?.reason) writeLog(`Switched to Bedrock partway: ${fallback.reason}`);
       if (result.error) writeLog(`::warning::The explain call failed: ${errorText(result.error)}`);
       const outcome = !result.output ? 'No answer' : result.output.holds ? 'Holds' : "Doesn't hold";
-      writeLog(`${outcome}, $${totalCost(result.records).toFixed(2)}`);
+      writeLog(
+        `${outcome}, ${choice.provider === 'copilot' ? 'Copilot dollar cost unavailable' : `$${totalCost(result.records).toFixed(2)}`}`,
+      );
       return result;
     } finally {
       await proxy.close();
@@ -324,6 +333,7 @@ async function main(): Promise<void> {
       provider: choice.provider,
       proxyUrl: proxy.url,
       checkout: prPath,
+      ...(choice.provider === 'copilot' && credentials.copilotToken ? { copilotToken: credentials.copilotToken } : {}),
       ...(fallback ? { fallback } : {}),
     };
     const {
@@ -400,7 +410,7 @@ async function main(): Promise<void> {
   }
   const upstream = upstreamTotal(results);
   log(
-    `${results.findings.length} findings${upstream ? ` (${upstream} more belong upstream)` : ''}, $${results.costUsd.toFixed(2)}, ${Math.round(results.durationMs / 1000)}s`,
+    `${results.findings.length} findings${upstream ? ` (${upstream} more belong upstream)` : ''}, ${results.costUsd === null ? 'Copilot dollar cost unavailable' : `$${results.costUsd.toFixed(2)}`}, ${Math.round(results.durationMs / 1000)}s`,
   );
 }
 
