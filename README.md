@@ -5,7 +5,7 @@ AI pull request review for NCodeGroup repositories: a GitHub composite action wi
 
 A set of narrow reviewers on Claude Haiku, chosen by path rules plus Claude Opus, with Opus merging their findings.
 Results go to review threads on the changed lines, a summary comment and a neutral "Code review" check run with
-annotations, and a trace artifact. The Bedrock key pays whenever Bedrock accepts it; without one, or when Bedrock
+annotations, and a trace artifact. By default, the Bedrock key pays whenever Bedrock accepts it; without one, or when Bedrock
 refuses or throttles it, the plan's API credits pay through keyless login, and a review that starts on Bedrock stays
 there ([ADR-1015](docs/decisions/1015-bedrock-is-the-primary-provider-when-its-key-works.md)). A review that starts on
 the Claude API because Bedrock was throttling its key, and whose credits run out partway, reruns the refused call on
@@ -258,8 +258,9 @@ with:
 
 The token must belong to a user with Copilot access and have the fine-grained **Copilot Requests: read** account
 permission. The equivalent environment variables `CODE_REVIEW_BEDROCK_KEY`, `CODE_REVIEW_ANTHROPIC_API_KEY` and
-`CODE_REVIEW_COPILOT_TOKEN` may be supplied instead of the respective inputs; a nonempty input takes precedence. Keep
-secrets scoped to the review step. Copilot checkout file reads currently require a Linux runner. Switch a pilot back to
+`CODE_REVIEW_COPILOT_TOKEN` may be supplied instead of the respective inputs; a nonempty input takes precedence.
+Prefer the inputs: environment variables set on the calling action step are inherited by its other composite steps too.
+Copilot checkout file reads currently require a Linux runner. Switch a pilot back to
 `bedrock` or `auto` without removing the Bedrock credential. Copilot premium requests are charged under the token
 owner's entitlement; the existing USD spending limits do not limit them.
 

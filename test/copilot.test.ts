@@ -29,6 +29,20 @@ test('explicit provider selection never silently switches to another provider', 
   assert.deepEqual(secretValues(credentials), ['bedrock', 'anthropic', 'copilot']);
 });
 
+test('Anthropic API keys use the x-api-key header in explicit and automatic selection', async () => {
+  const headers: Headers[] = [];
+  const fetchFn: typeof fetch = async (_input, init) => {
+    headers.push(new Headers(init?.headers));
+    return new Response('{}', { status: 200 });
+  };
+  assert.equal((await chooseProvider({ anthropicKey: 'key' }, fetchFn, 'anthropic')).provider, 'anthropic');
+  assert.equal((await chooseProvider({ anthropicKey: 'key' }, fetchFn, 'auto')).provider, 'anthropic');
+  for (const header of headers) {
+    assert.equal(header.get('x-api-key'), 'key');
+    assert.equal(header.get('authorization'), null);
+  }
+});
+
 test('Copilot checkout tools bound reads and reject outside paths and Git metadata', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'copilot-tools-test-'));
   const checkout = path.join(root, 'checkout');
