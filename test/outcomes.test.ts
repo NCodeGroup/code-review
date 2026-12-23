@@ -1186,11 +1186,17 @@ function assertOutcomesJob(text: string, label: string): void {
   );
   assert.equal(outcomes.steps?.length, 1, label);
   const [step] = outcomes.steps ?? [];
-  assert.deepEqual(Object.keys(step?.with ?? {}), ['app-private-key', 'review-forks'], label);
+  // The caller may pass the variables (ADR-1018); when it does, both steps pass the same expression.
+  assert.deepEqual(
+    Object.keys(step?.with ?? {}).filter((key) => key !== 'variables'),
+    ['app-private-key', 'review-forks'],
+    label,
+  );
   const reviewStep = review.steps?.find((s) => s.uses?.startsWith('NCodeGroup/code-review@'));
   assert.ok(reviewStep, label);
   assert.equal(step?.uses, reviewStep.uses, label);
   assert.equal(step?.with?.['review-forks'], reviewStep.with?.['review-forks'], label);
+  assert.equal(step?.with?.['variables'], reviewStep.with?.['variables'], label);
 }
 
 test("this repository's workflow records outcomes in a job of its own, outside the code-review environment", () => {

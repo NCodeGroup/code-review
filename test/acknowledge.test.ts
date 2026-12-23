@@ -1150,11 +1150,19 @@ test('action.yml keeps the app key and every app token out of the review step', 
     'NCODE_REVIEW_COPILOT_TOKEN',
     'NCODE_REVIEW_FEDERATION_RULE_ID',
     'NCODE_REVIEW_GITHUB_TOKEN',
+    'NCODE_REVIEW_MAX_RUN_USD',
     'NCODE_REVIEW_ORGANIZATION_ID',
     'NCODE_REVIEW_OUT',
+    'NCODE_REVIEW_PROVIDER',
     'NCODE_REVIEW_PR_PATH',
     'NCODE_REVIEW_REVIEW_FORKS',
+    'NCODE_REVIEW_RULE_CHECKS',
     'NCODE_REVIEW_SERVICE_ACCOUNT_ID',
+    'NCODE_REVIEW_SHADOW',
+    'NCODE_REVIEW_SHADOW_RATE',
+    'NCODE_REVIEW_SYNTHESIS_EFFORT',
+    'NCODE_REVIEW_TIERS',
+    'NCODE_REVIEW_VERIFICATION',
     'NCODE_REVIEW_WORKSPACE_ID',
   ]);
   assert.equal(reviewStep.env['NCODE_REVIEW_GITHUB_TOKEN'], '${{ inputs.github-token }}');
@@ -1164,13 +1172,13 @@ test('action.yml keeps the app key and every app token out of the review step', 
   assert.doesNotMatch(reviewStep.text, /app-private-key|app-token|ack-token|steps\.ack/);
 });
 
-test('action.yml gives the approve input to the publish step only', () => {
+test('action.yml gives the approve setting to the publish step only', () => {
   const steps = actionSteps();
   const reviewStep = steps.find((s) => s.id === 'review');
   const publishStep = steps.find((s) => s.id === 'publish');
   assert.ok(reviewStep && publishStep);
   assert.equal('NCODE_REVIEW_APPROVE' in reviewStep.env, false);
-  assert.equal(publishStep.env['NCODE_REVIEW_APPROVE'], '${{ inputs.approve }}');
+  assert.equal(publishStep.env['NCODE_REVIEW_APPROVE'], '${{ steps.options.outputs.approve }}');
 });
 
 test('action.yml prefers each credential input, then canonical and legacy environment values', () => {
@@ -1191,12 +1199,13 @@ test('action.yml prefers each credential input, then canonical and legacy enviro
 
 test('action.yml gives review-forks to the decide and review steps only', () => {
   const steps = actionSteps();
-  const holders = steps.filter((s) => s.text.includes('inputs.review-forks'));
+  const holders = steps.filter((s) => s.text.includes('outputs.review-forks'));
   assert.deepEqual(
     holders.map((s) => s.id),
     ['ack-decide', 'review'],
   );
-  for (const step of holders) assert.equal(step.env['NCODE_REVIEW_REVIEW_FORKS'], '${{ inputs.review-forks }}');
+  for (const step of holders)
+    assert.equal(step.env['NCODE_REVIEW_REVIEW_FORKS'], '${{ steps.options.outputs.review-forks }}');
 });
 
 test('action.yml gives the app key only to the token steps, and each token only to the steps that write to the pull request', () => {
@@ -1229,7 +1238,7 @@ test("action.yml gives the approver's key only to its token step, and its token 
   assert.equal(minted?.with['private-key'], '${{ inputs.approver-private-key }}');
   assert.equal(
     minted?.if,
-    "steps.review.outputs.reviewed == 'true' && steps.review.outputs.fork != 'true' && inputs.approve == 'true' && inputs.approver-private-key != ''",
+    "steps.review.outputs.reviewed == 'true' && steps.review.outputs.fork != 'true' && steps.options.outputs.approve == 'true' && inputs.approver-private-key != ''",
   );
   const users = steps.filter((s) => s.text.includes('steps.approver-token.outputs.token')).map((s) => s.id || s.name);
   assert.deepEqual(users, ['publish']);
@@ -1241,6 +1250,7 @@ test('action.yml acknowledges before setup-node and pnpm install, and never lets
   const index = (id: string) => steps.findIndex((s) => s.id === id);
   assert.deepEqual(
     [
+      'options',
       'ack-decide',
       'ack-token',
       'ack',
@@ -1254,7 +1264,7 @@ test('action.yml acknowledges before setup-node and pnpm install, and never lets
       'install',
       'review',
     ].map(index),
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   );
   for (const id of [
     'ack-decide',

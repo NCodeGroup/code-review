@@ -1,6 +1,6 @@
 # 1017. A caller may select the review provider
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1018)
 - **Date:** 2026-12-22
 - **Deciders:** Marcin Polewski
 - **Amends:** 1015
