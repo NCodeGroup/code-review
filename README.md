@@ -176,8 +176,7 @@ their inputs alone. An input that is set wins over the environment.
 
 The `provider` setting follows the resolution order above: set `NCODE_REVIEW_PROVIDER` as a repository or organization
 variable, in the calling job's `env:`, or as the `provider` input. The `variables` input needs a release that has it
-(v1.12.0 on), and the v1.7.0 pin in the workflow example below predates the provider integration, so pin a released
-commit SHA that includes both. The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
+(v1.12.0 on), which the workflow example below pins. The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
 
 | Name | Where to configure it | Purpose |
 |---|---|---|
@@ -251,7 +250,7 @@ jobs:
         with:
           path: base
           persist-credentials: false
-      - uses: NCodeGroup/code-review@c88c378ad166b57027bf504526e09585e727c33c # v1.7.0
+      - uses: NCodeGroup/code-review@f3f57ef6aa488e68377d1a6a634e10500148a164 # v1.12.0
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
           bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
@@ -284,7 +283,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Record the outcomes
-        uses: NCodeGroup/code-review@c88c378ad166b57027bf504526e09585e727c33c # v1.7.0
+        uses: NCodeGroup/code-review@f3f57ef6aa488e68377d1a6a634e10500148a164 # v1.12.0
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
           review-forks: true
