@@ -17,45 +17,85 @@ inputs:
     description: Optional Anthropic API key, used instead of the federated login when supplied.
     required: false
     default: ''
+  variables:
+    description: >-
+      The repository and organization variables, as `${{ toJSON(vars) }}`. A composite action can't read the `vars`
+      context, so this is how a variable named NCODE_REVIEW_<NAME> sets the setting of that name for every repository
+      that passes it. A setting's value is the first nonempty one of its input, its NCODE_REVIEW_<NAME> environment
+      variable, that variable and its default. A credential is never read from a variable.
+    required: false
+    default: ''
+  provider:
+    description: The review provider, `auto` (the default), `bedrock`, `anthropic` or `copilot`. `auto` tries Bedrock, then Anthropic, never Copilot; an explicit provider doesn't fall back.
+    required: false
+    default: ''
+  max-run-usd:
+    description: A positive number of dollars that caps one review's cost; empty keeps the built-in ceiling.
+    required: false
+    default: ''
+  verification:
+    description: Whether each blocker and should-fix is checked by a verification stage, `on` or `off`; empty is on.
+    required: false
+    default: ''
+  tiers:
+    description: Overrides a reviewer's model, as a comma-separated list such as `correctness=sonnet`; empty keeps each reviewer's own.
+    required: false
+    default: ''
+  synthesis-effort:
+    description: The synthesis stage's reasoning effort; empty keeps the built-in one.
+    required: false
+    default: ''
+  rule-checks:
+    description: Whether the rule checks run, `on` or `off`; empty is on.
+    required: false
+    default: ''
+  shadow:
+    description: A comma-separated list of reviewers to run in shadow; empty runs none beyond the built-in ones.
+    required: false
+    default: ''
+  shadow-rate:
+    description: The share of reviews a shadow prompt runs on, from 0 to 1; empty keeps the built-in rate.
+    required: false
+    default: ''
   pr-path:
-    description: Where the pull request's head is read, relative to the workspace. The engine fetches the reviewed commit into it, unless a workflow has already checked the head out there.
+    description: Where the pull request's head is read, relative to the workspace; empty is `pr`. The engine fetches the reviewed commit into it, unless a workflow has already checked the head out there.
     required: false
-    default: pr
+    default: ''
   base-path:
-    description: Where the default branch is checked out, relative to the workspace. Settings and conventions come from here.
+    description: Where the default branch is checked out, relative to the workspace; empty is `base`. Settings and conventions come from here.
     required: false
-    default: base
+    default: ''
   github-token:
     description: A read-only token (contents and pull requests, and issues to link findings to open issues), used to read the pull request a /review comment is on, the issues it closes and whether their authors can write to the repository, and the finding a /review explain or /review teach comment names, to fetch the pull request's head and the head the last review read, to read the pull request's comments and the earlier review threads, and to read the open issues.
     required: false
     default: ${{ github.token }}
   app-client-id:
-    description: The NCode Review app's client ID.
+    description: The NCode Review app's client ID; empty is the NCode Group app's.
     required: false
-    default: Iv23liAbZt44tgephpLC
+    default: ''
   federation-rule-id:
-    description: The Anthropic federation rule the job logs in through.
+    description: The Anthropic federation rule the job logs in through; empty is NCode Group's.
     required: false
-    default: fdrl_019dXaBRa2Zo1UazugiQwWZ3
+    default: ''
   organization-id:
-    description: The Anthropic organization.
+    description: The Anthropic organization; empty is NCode Group's.
     required: false
-    default: e9301a37-092f-47c8-9b24-188808b1d576
+    default: ''
   service-account-id:
-    description: The Anthropic service account the federation rule maps to.
+    description: The Anthropic service account the federation rule maps to; empty is NCode Group's.
     required: false
-    default: svac_012yav3w3rfhH5i9bAgoWLHe
+    default: ''
   workspace-id:
-    description: The Anthropic workspace that pays for the review.
+    description: The Anthropic workspace that pays for the review; empty is NCode Group's.
     required: false
-    default: wrkspc_019f5RLk5SG4XWE8XKwWFHZh
+    default: ''
   approve:
     description: >-
       Whether a review whose verdict is Approve, with no blocker or should-fix finding open on the pull request, is
-      submitted as an approving review, so a ruleset can require one approval. Off by default: every review is a
+      submitted as an approving review, so a ruleset can require one approval. Empty is `false`: every review is a
       comment.
     required: false
-    default: 'false'
+    default: ''
   approver-private-key:
     description: >-
       The NCode Review Approver app's private key (the NCODE_REVIEW_APPROVER_PRIVATE_KEY secret of the repository's
@@ -64,21 +104,50 @@ inputs:
     required: false
     default: ''
   approver-client-id:
-    description: The NCode Review Approver app's client ID.
+    description: The NCode Review Approver app's client ID; empty is the NCode Group approver's.
     required: false
-    default: Iv23liDPFX1K6NjGIr9i
+    default: ''
   review-forks:
     description: >-
       Whether a pull request from a fork is reviewed: when it opens or reopens as ready for review, when it's marked
       ready, and on a /review comment from someone with write access. A fork's draft gets no automatic review, and a
-      fork's pull request is never approved. Off by default: forks aren't reviewed. The caller's if: must let a
+      fork's pull request is never approved. Empty is `false`: forks aren't reviewed. The caller's if: must let a
       fork's events through.
     required: false
-    default: 'false'
+    default: ''
 
 runs:
   using: composite
   steps:
+    # Resolves every setting once (ADR-1018): the first nonempty value of its input, its NCODE_REVIEW_<NAME> environment
+    # variable in the calling job or step, the variable of that name from `variables`, and its default, from src/options.ts.
+    # Every later step reads a setting from this step's outputs, never from its input. It runs with the runner's own node
+    # and holds no credential: a credential never goes through it.
+    - name: Resolve the settings
+      id: options
+      shell: bash
+      env:
+        NCODE_REVIEW_VARIABLES: ${{ inputs.variables }}
+        NCODE_REVIEW_INPUT_PROVIDER: ${{ inputs.provider }}
+        NCODE_REVIEW_INPUT_APPROVE: ${{ inputs.approve }}
+        NCODE_REVIEW_INPUT_REVIEW_FORKS: ${{ inputs.review-forks }}
+        NCODE_REVIEW_INPUT_PR_PATH: ${{ inputs.pr-path }}
+        NCODE_REVIEW_INPUT_BASE_PATH: ${{ inputs.base-path }}
+        NCODE_REVIEW_INPUT_MAX_RUN_USD: ${{ inputs.max-run-usd }}
+        NCODE_REVIEW_INPUT_VERIFICATION: ${{ inputs.verification }}
+        NCODE_REVIEW_INPUT_TIERS: ${{ inputs.tiers }}
+        NCODE_REVIEW_INPUT_SYNTHESIS_EFFORT: ${{ inputs.synthesis-effort }}
+        NCODE_REVIEW_INPUT_RULE_CHECKS: ${{ inputs.rule-checks }}
+        NCODE_REVIEW_INPUT_SHADOW: ${{ inputs.shadow }}
+        NCODE_REVIEW_INPUT_SHADOW_RATE: ${{ inputs.shadow-rate }}
+        NCODE_REVIEW_INPUT_APP_CLIENT_ID: ${{ inputs.app-client-id }}
+        NCODE_REVIEW_INPUT_APPROVER_CLIENT_ID: ${{ inputs.approver-client-id }}
+        NCODE_REVIEW_INPUT_FEDERATION_RULE_ID: ${{ inputs.federation-rule-id }}
+        NCODE_REVIEW_INPUT_ORGANIZATION_ID: ${{ inputs.organization-id }}
+        NCODE_REVIEW_INPUT_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}
+        NCODE_REVIEW_INPUT_WORKSPACE_ID: ${{ inputs.workspace-id }}
+      run: node "$GITHUB_ACTION_PATH/src/options.ts"
+
     # The acknowledgement: a sign on the pull request within seconds, before setup-node and pnpm install, which are most
     # of the wait. It runs with the runner's own node and no npm package, and continues on error: without it, the review
     # runs as before. This step holds only the read-only token and makes the review step's own decision, so a fork's
@@ -92,7 +161,7 @@ runs:
       shell: bash
       env:
         NCODE_REVIEW_GITHUB_TOKEN: ${{ inputs.github-token }}
-        NCODE_REVIEW_REVIEW_FORKS: ${{ inputs.review-forks }}
+        NCODE_REVIEW_REVIEW_FORKS: ${{ steps.options.outputs.review-forks }}
       run: node "$GITHUB_ACTION_PATH/src/acknowledge.ts" decide
 
     # A token for the acknowledgement alone. The Acknowledge step revokes it before it exits, and the step after it
@@ -103,7 +172,7 @@ runs:
       continue-on-error: true
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
-        client-id: ${{ inputs.app-client-id }}
+        client-id: ${{ steps.options.outputs.app-client-id }}
         private-key: ${{ inputs.app-private-key }}
         repositories: ${{ github.event.repository.name }}
         permission-checks: write
@@ -142,7 +211,7 @@ runs:
       continue-on-error: true
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
-        client-id: ${{ inputs.app-client-id }}
+        client-id: ${{ steps.options.outputs.app-client-id }}
         private-key: ${{ inputs.app-private-key }}
         repositories: ${{ github.event.repository.name }}
         permission-pull-requests: write
@@ -218,8 +287,8 @@ runs:
       env:
         NCODE_REVIEW_GITHUB_TOKEN: ${{ inputs.github-token }}
         NCODE_REVIEW_OUT: ${{ runner.temp }}/code-review
-        NCODE_REVIEW_PR_PATH: ${{ inputs.pr-path }}
-        NCODE_REVIEW_BASE_PATH: ${{ inputs.base-path }}
+        NCODE_REVIEW_PR_PATH: ${{ steps.options.outputs.pr-path }}
+        NCODE_REVIEW_BASE_PATH: ${{ steps.options.outputs.base-path }}
         NCODE_REVIEW_BEDROCK_API_KEY: ${{ github.event.action != 'closed' && (inputs.bedrock-api-key || env.NCODE_REVIEW_BEDROCK_API_KEY || env.CODE_REVIEW_BEDROCK_KEY) || '' }}
         NCODE_REVIEW_COPILOT_TOKEN: ${{ github.event.action != 'closed' && (inputs.copilot-token || env.NCODE_REVIEW_COPILOT_TOKEN || env.CODE_REVIEW_COPILOT_TOKEN) || '' }}
         NCODE_REVIEW_ANTHROPIC_API_KEY: ${{ github.event.action != 'closed' && (inputs.anthropic-api-key || env.NCODE_REVIEW_ANTHROPIC_API_KEY || env.CODE_REVIEW_ANTHROPIC_API_KEY) || '' }}
@@ -227,11 +296,19 @@ runs:
         CODE_REVIEW_BEDROCK_KEY: ''
         CODE_REVIEW_COPILOT_TOKEN: ''
         CODE_REVIEW_ANTHROPIC_API_KEY: ''
-        NCODE_REVIEW_FEDERATION_RULE_ID: ${{ inputs.federation-rule-id }}
-        NCODE_REVIEW_ORGANIZATION_ID: ${{ inputs.organization-id }}
-        NCODE_REVIEW_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}
-        NCODE_REVIEW_WORKSPACE_ID: ${{ inputs.workspace-id }}
-        NCODE_REVIEW_REVIEW_FORKS: ${{ inputs.review-forks }}
+        NCODE_REVIEW_FEDERATION_RULE_ID: ${{ steps.options.outputs.federation-rule-id }}
+        NCODE_REVIEW_ORGANIZATION_ID: ${{ steps.options.outputs.organization-id }}
+        NCODE_REVIEW_SERVICE_ACCOUNT_ID: ${{ steps.options.outputs.service-account-id }}
+        NCODE_REVIEW_WORKSPACE_ID: ${{ steps.options.outputs.workspace-id }}
+        NCODE_REVIEW_REVIEW_FORKS: ${{ steps.options.outputs.review-forks }}
+        NCODE_REVIEW_PROVIDER: ${{ steps.options.outputs.provider }}
+        NCODE_REVIEW_MAX_RUN_USD: ${{ steps.options.outputs.max-run-usd }}
+        NCODE_REVIEW_VERIFICATION: ${{ steps.options.outputs.verification }}
+        NCODE_REVIEW_TIERS: ${{ steps.options.outputs.tiers }}
+        NCODE_REVIEW_SYNTHESIS_EFFORT: ${{ steps.options.outputs.synthesis-effort }}
+        NCODE_REVIEW_RULE_CHECKS: ${{ steps.options.outputs.rule-checks }}
+        NCODE_REVIEW_SHADOW: ${{ steps.options.outputs.shadow }}
+        NCODE_REVIEW_SHADOW_RATE: ${{ steps.options.outputs.shadow-rate }}
       run: node "$GITHUB_ACTION_PATH/src/main.ts"
 
     # Minted after the agents have exited, for this repository only, and able to write only check runs and pull request
@@ -246,7 +323,7 @@ runs:
           steps.review.outputs.stopped == 'true' || steps.ack.outputs.check-run-id != '')
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
-        client-id: ${{ inputs.app-client-id }}
+        client-id: ${{ steps.options.outputs.app-client-id }}
         private-key: ${{ inputs.app-private-key }}
         repositories: ${{ github.event.repository.name }}
         permission-checks: write
@@ -262,7 +339,7 @@ runs:
       continue-on-error: true
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
-        client-id: ${{ inputs.app-client-id }}
+        client-id: ${{ steps.options.outputs.app-client-id }}
         private-key: ${{ inputs.app-private-key }}
         owner: ${{ steps.review.outputs.guidance-owner }}
         repositories: ${{ steps.review.outputs.guidance-repository }}
@@ -275,11 +352,11 @@ runs:
     # request from a fork, which is never approved.
     - name: Get the approver's token
       id: approver-token
-      if: steps.review.outputs.reviewed == 'true' && steps.review.outputs.fork != 'true' && inputs.approve == 'true' && inputs.approver-private-key != ''
+      if: steps.review.outputs.reviewed == 'true' && steps.review.outputs.fork != 'true' && steps.options.outputs.approve == 'true' && inputs.approver-private-key != ''
       continue-on-error: true
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
-        client-id: ${{ inputs.approver-client-id }}
+        client-id: ${{ steps.options.outputs.approver-client-id }}
         private-key: ${{ inputs.approver-private-key }}
         repositories: ${{ github.event.repository.name }}
         permission-pull-requests: write
@@ -297,7 +374,7 @@ runs:
         NCODE_REVIEW_ISSUES_TOKEN: ${{ steps.issues-token.outputs.token }}
         NCODE_REVIEW_CHECK_RUN_ID: ${{ steps.ack.outputs.check-run-id }}
         NCODE_REVIEW_CHECK_RUN_SHA: ${{ steps.ack.outputs.head-sha }}
-        NCODE_REVIEW_APPROVE: ${{ inputs.approve }}
+        NCODE_REVIEW_APPROVE: ${{ steps.options.outputs.approve }}
         NCODE_REVIEW_APPROVER: ${{ inputs.approver-private-key != '' }}
         NCODE_REVIEW_APPROVER_TOKEN: ${{ steps.approver-token.outputs.token }}
         NCODE_REVIEW_APPROVER_LOGIN: ${{ steps.approver-token.outputs.app-slug && format('{0}[bot]', steps.approver-token.outputs.app-slug) || '' }}

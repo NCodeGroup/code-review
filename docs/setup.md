@@ -96,47 +96,54 @@ The Bedrock key is optional for an explicit Copilot or Anthropic provider; keep 
   - "The NCode Review app isn't installed on NCodeGroup. Install it from the app's settings page first."
   - Scope errors, [5.3](#53-adminorg-errors).
 
-### 1.6 Configure the AI Provider
+### 1.6 Configure the Settings and the AI Provider
 
-The README's v1.7.0 action pin does not include provider selection. Before the integration's first release, pin a full
-commit SHA containing it only for an isolated pilot; after release, pin a released SHA that includes it. Do not change
+Every setting has one name, `NCODE_REVIEW_<NAME>`, and one resolution: the input, then the environment, then the
+repository or organization variable of that name, then the default ([README](../README.md#settings-variables-and-credentials),
+[ADR-1018](decisions/1018-every-setting-has-one-name-and-one-resolution-and-a-variable-reaches-it-through-one-input.md)).
+A composite action can't read `vars` or `secrets`, so each consumer's `code-review.yml` passes `variables: ${{ toJSON(vars) }}`
+and every credential from its secret once; after that, a setting, a provider or a credential changes in the organization's
+settings alone. This needs a release that has the `variables` input (v1.12.0 on). Do not select a non-default provider for
 every repository before the pilot passes.
 
-- **Who:** an organization owner for organization secrets, the Copilot account owner for a personal token, and a
-  maintainer of the pilot repository for its workflow.
-- **Where:** GitHub organization Settings > Secrets and variables > Actions, then the pilot repository's
+- **Who:** an organization owner for organization secrets and variables, the Copilot account owner for a personal token,
+  and a maintainer of each repository for its workflow.
+- **Where:** GitHub organization Settings > Secrets and variables > Actions, then each repository's
   `.github/workflows/code-review.yml`.
-- **Do:** choose a provider and create its secret with access to the pilot repository, without widening existing secret
-  visibility. GitHub will not reveal existing values for copying; retain the old secrets until callers migrate.
+- **Do:** choose a provider and create its secret with access to the repositories that use it, without widening existing
+  secret visibility. GitHub will not reveal existing values for copying; retain the old secrets until callers migrate.
 
   | Name | Configure as | When used |
   |---|---|---|
-  | `NCODE_REVIEW_PROVIDER` | Review action step's environment variable, not a secret | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock and then Anthropic, never Copilot. |
+  | `NCODE_REVIEW_PROVIDER` | A repository or organization **variable**, not a secret | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock and then Anthropic, never Copilot. |
   | `NCODE_REVIEW_BEDROCK_API_KEY` | Actions secret passed as `bedrock-api-key` | Bedrock, including the Bedrock-first `auto` path. The existing `AWS_BEARER_TOKEN_BEDROCK` secret remains a fallback when the workflow passes it. |
   | `NCODE_REVIEW_COPILOT_TOKEN` | Actions secret passed as `copilot-token` | Copilot. Use a fine-grained personal access token belonging to a user with Copilot access and **Copilot Requests: read** account permission. |
   | `NCODE_REVIEW_ANTHROPIC_API_KEY` | Actions secret passed as `anthropic-api-key` | Optional for Anthropic; without it, configure federation in 1.4. |
 
   `Enable-CodeReview.ps1` manages the Bedrock and app secrets, not the Copilot or Anthropic secrets. Create those
-  separately if needed. On the existing review action step, keep its other inputs and add, for a Copilot pilot:
+  separately if needed. Every consumer's review step passes all of them, and the variables, whether it uses them or not:
 
   ```yaml
-  env:
-    NCODE_REVIEW_PROVIDER: copilot
   with:
     app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
+    bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
+    anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}
     copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+    variables: ${{ toJSON(vars) }}
   ```
 
-  For Bedrock, select `bedrock` and pass `bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY }}`. For an
-  Anthropic API key, select `anthropic` and pass `anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}`.
-  An explicit provider does not fall back if its credential is missing or refused. To switch back, select `bedrock`
-  and pass its key, or select `auto` and retain the existing Bedrock-first configuration.
+  A secret that doesn't exist is an empty input. To pilot Copilot, create the variable `NCODE_REVIEW_PROVIDER` with the
+  value `copilot` on the pilot repository alone; a variable of the same name on the organization applies to every
+  repository it is visible to, and each of those needs the Copilot token, since an explicit provider doesn't fall back.
+  To switch back, delete the variable, or set it to `bedrock` or `auto`.
 
-- **Check:** `gh secret list --org NCodeGroup` shows the names, not their values. Verify repository access in the
-  secret's settings, then run an isolated pilot with the selected integration version and check the reported provider and
-  findings before wider rollout. Verify the canonical secret names with live credentials before relying on them.
-- **Goes wrong:** a secret name alone does not pass its value to the action; add the corresponding input. Copilot
-  uses the token owner's premium requests, and the bot's USD spending limits do not apply to it.
+- **Check:** `gh secret list --org NCodeGroup` and `gh variable list --org NCodeGroup` show the names, not the secrets'
+  values. Verify repository access in each one's settings, then run a pilot review and read the first step's log: it says
+  `Setting provider is copilot, from the NCODE_REVIEW_PROVIDER variable.` and the `Provider:` line says what paid. Verify
+  the canonical secret names with live credentials before relying on them.
+- **Goes wrong:** a variable that no workflow passes does nothing: the workflow must pass `variables: ${{ toJSON(vars) }}`.
+  A credential stored as a variable is ignored, with a warning. Copilot uses the token owner's premium requests, and the
+  bot's USD spending limits do not apply to it.
 
 ## 2. Once per Repository
 

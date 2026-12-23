@@ -107,6 +107,71 @@ A [re-review](#re-reviews) runs only its own reviewers and prompt, so it runs no
 
 To set NCode Review up for an organization or a repository, follow [docs/setup.md](docs/setup.md), the runbook that orders these steps; this README is their reference.
 
+### Settings, variables and credentials
+
+Every setting has one name, `NCODE_REVIEW_<NAME>`, and an action input of the same name in kebab case, such as
+`review-forks` and `NCODE_REVIEW_REVIEW_FORKS` (v1.12.0 on; [ADR-1018](docs/decisions/1018-every-setting-has-one-name-and-one-resolution-and-a-variable-reaches-it-through-one-input.md)).
+The action uses the first nonempty value of:
+
+1. the input, in the step's `with:`;
+2. the `NCODE_REVIEW_<NAME>` environment variable, or the older `CODE_REVIEW_<NAME>`, in the calling job or step;
+3. the repository or organization **variable** of that name, which reaches the action only through
+   `variables: ${{ toJSON(vars) }}`, because GitHub doesn't let a composite action read the `vars` context;
+4. the default.
+
+An empty value counts as not set at every level. A repository variable overrides an organization variable of the same
+name, so a variable set once for the organization is followed by every consumer whose workflow passes `variables`. The
+log of the action's first step says where each non-default value came from, such as `Setting provider is copilot, from
+the NCODE_REVIEW_PROVIDER variable.`
+
+| Input | Name | Default |
+|---|---|---|
+| `provider` | `NCODE_REVIEW_PROVIDER` | `auto` |
+| `approve` | `NCODE_REVIEW_APPROVE` | `false` |
+| `review-forks` | `NCODE_REVIEW_REVIEW_FORKS` | `false` |
+| `pr-path` | `NCODE_REVIEW_PR_PATH` | `pr` |
+| `base-path` | `NCODE_REVIEW_BASE_PATH` | `base` |
+| `max-run-usd` | `NCODE_REVIEW_MAX_RUN_USD` | the built-in ceiling |
+| `verification` | `NCODE_REVIEW_VERIFICATION` | `on` |
+| `tiers` | `NCODE_REVIEW_TIERS` | each reviewer's own model |
+| `synthesis-effort` | `NCODE_REVIEW_SYNTHESIS_EFFORT` | the built-in effort |
+| `rule-checks` | `NCODE_REVIEW_RULE_CHECKS` | `on` |
+| `shadow` | `NCODE_REVIEW_SHADOW` | the built-in shadow reviewers |
+| `shadow-rate` | `NCODE_REVIEW_SHADOW_RATE` | the built-in rate |
+| `app-client-id` | `NCODE_REVIEW_APP_CLIENT_ID` | NCode Group's app |
+| `approver-client-id` | `NCODE_REVIEW_APPROVER_CLIENT_ID` | NCode Group's approver |
+| `federation-rule-id` | `NCODE_REVIEW_FEDERATION_RULE_ID` | NCode Group's rule |
+| `organization-id` | `NCODE_REVIEW_ORGANIZATION_ID` | NCode Group's organization |
+| `service-account-id` | `NCODE_REVIEW_SERVICE_ACCOUNT_ID` | NCode Group's service account |
+| `workspace-id` | `NCODE_REVIEW_WORKSPACE_ID` | NCode Group's workspace |
+
+A credential isn't a setting. GitHub doesn't let a composite action read the `secrets` context either, and a variable is
+plain text, so a caller passes each credential from its secret with `with:`, and a credential found among the variables
+is ignored with a warning that doesn't print it. A secret that doesn't exist is an empty input, so a caller can pass all
+of them once and a later change of credential needs no workflow edit.
+
+| Credential input | Name | Environment value |
+|---|---|---|
+| `bedrock-api-key` | `NCODE_REVIEW_BEDROCK_API_KEY` | yes, and the older `CODE_REVIEW_BEDROCK_KEY` |
+| `anthropic-api-key` | `NCODE_REVIEW_ANTHROPIC_API_KEY` | yes, and the older `CODE_REVIEW_ANTHROPIC_API_KEY` |
+| `copilot-token` | `NCODE_REVIEW_COPILOT_TOKEN` | yes, and the older `CODE_REVIEW_COPILOT_TOKEN` |
+| `github-token` | `NCODE_REVIEW_GITHUB_TOKEN` | no |
+| `app-private-key` | `NCODE_REVIEW_APP_PRIVATE_KEY` | no |
+| `approver-private-key` | `NCODE_REVIEW_APPROVER_PRIVATE_KEY` | no |
+
+A job's environment reaches every step, the review step's included, so the app's keys and the read token come from
+their inputs alone. An input that is set wins over the environment.
+
+```yaml
+      - uses: NCodeGroup/code-review@<release's full commit SHA> # v1.12.0
+        with:
+          app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
+          bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}
+          copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+          variables: ${{ toJSON(vars) }}
+```
+
 ### Choose the AI provider
 
 The v1.7.0 pin in the workflow example does not support the provider integration below. Before its first release, use a
@@ -115,7 +180,7 @@ The remaining pilot and rollout gates are tracked in [#319](https://github.com/N
 
 | Name | Where to configure it | Purpose |
 |---|---|---|
-| `NCODE_REVIEW_PROVIDER` | Environment variable on the review action step | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock first, then Anthropic; it does not select Copilot. |
+| `NCODE_REVIEW_PROVIDER` | The `provider` input, the environment, or a repository or organization variable | `auto` (default), `bedrock`, `anthropic`, or `copilot`. `auto` tries Bedrock first, then Anthropic; it does not select Copilot. |
 | `NCODE_REVIEW_BEDROCK_API_KEY` | GitHub Actions secret | Bedrock API key for `bedrock` or Bedrock-first `auto`. |
 | `NCODE_REVIEW_COPILOT_TOKEN` | GitHub Actions secret | Personal token with **Copilot Requests: read** for `copilot`. |
 | `NCODE_REVIEW_ANTHROPIC_API_KEY` | GitHub Actions secret | Optional Anthropic API key for `anthropic` or the Anthropic path in `auto`; without it, configure workload identity federation. |
@@ -138,7 +203,7 @@ for an Anthropic API key, use `NCODE_REVIEW_PROVIDER: anthropic` and
 permissions. Explicit providers fail rather than switch when their credential is missing or refused. To return to
 Bedrock, select `bedrock` and pass its key, or select `auto` for the existing Bedrock-first behavior.
 
-See [Configure the AI provider](docs/setup.md#16-configure-the-ai-provider) for provisioning, migration and pilot
+See [Configure the settings and the AI provider](docs/setup.md#16-configure-the-settings-and-the-ai-provider) for provisioning, migration and pilot
 checks. Copilot consumes the token owner's premium requests; the bot's USD limits do not apply to Copilot.
 
 ```yaml
@@ -196,6 +261,10 @@ jobs:
           approver-private-key: ${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}
           # Reviews a fork's pull request once it isn't a draft; it is never approved (ADR-1013).
           review-forks: true
+          # The settings, from repository and organization variables (v1.12.0 on), and the credentials a provider uses.
+          anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}
+          copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+          variables: ${{ toJSON(vars) }}
 
   outcomes:
     # A closed pull request, merged or not, a fork's too, whoever closed it (a merge queue merges as a bot) and whatever
@@ -218,6 +287,7 @@ jobs:
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
           review-forks: true
+          variables: ${{ toJSON(vars) }}
 ```
 
 `pull_request_target` and `issue_comment` both run this file from the default branch, so a pull request can't change
@@ -265,6 +335,7 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | `bedrock-api-key` | no | `''` | The Bedrock API key (`NCODE_REVIEW_BEDROCK_API_KEY`, with `AWS_BEARER_TOKEN_BEDROCK` as a legacy secret). In `auto` mode, Anthropic is tried when the key is missing, refused or throttled; explicit `bedrock` mode fails instead. |
 | `copilot-token` | no | `''` | Fine-grained personal access token with Copilot Requests permission, for the Copilot provider. |
 | `anthropic-api-key` | no | `''` | Anthropic API key, used instead of the federated login when supplied. |
+| `variables` | no | `''` | The repository and organization variables, as `${{ toJSON(vars) }}`; a variable named `NCODE_REVIEW_<NAME>` sets the setting of that name when no input or environment variable does. See [Settings, variables and credentials](#settings-variables-and-credentials). |
 | `pr-path` | no | `pr` | Where the pull request's head is read, relative to the workspace. |
 | `base-path` | no | `base` | Where the default branch is checked out, relative to the workspace. |
 | `github-token` | no | `${{ github.token }}` | A read-only token the engine reads the pull request, its issues and its comments with. |
@@ -278,17 +349,19 @@ before 1.0.0 changed it in minor releases; their changelog sections say how.
 | `approver-client-id` | no | `Iv23liDPFX1K6NjGIr9i` | The NCode Review Approver app's client ID. |
 | `review-forks` | no | `false` | Reviews a pull request from a fork when it opens or reopens as ready for review, when it's marked ready, and on a writer's `/review`; never a fork's draft automatically, and never as an approval. See [Pull requests from forks](#pull-requests-from-forks). |
 
-Set `NCODE_REVIEW_PROVIDER` on the calling action step to `auto` (the default), `bedrock`, `anthropic` or `copilot`.
+Set `NCODE_REVIEW_PROVIDER` (the `provider` input, or a repository or organization variable of that name) to `auto` (the default), `bedrock`, `anthropic` or `copilot`.
 `auto` (also used for an empty or whitespace-only value) retains the Bedrock-first behavior described above. An explicit provider does not fall back to another one;
 a missing or refused credential fails the run. `anthropic` uses an API key if supplied, otherwise its existing
-federated login. For a Copilot pilot, add these to the existing action step:
+federated login. For a Copilot pilot, set the variable on the one repository and pass its token:
 
 ```yaml
-env:
-  NCODE_REVIEW_PROVIDER: copilot
 with:
   copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+  variables: ${{ toJSON(vars) }}
 ```
+
+and create the repository variable `NCODE_REVIEW_PROVIDER` with the value `copilot`. A variable set for the whole
+organization selects the provider for every repository it is visible to, each of which then needs `copilot-token`.
 
 The token must belong to a user with Copilot access and have the fine-grained **Copilot Requests: read** account
 permission. The equivalent environment variables `NCODE_REVIEW_BEDROCK_API_KEY`, `NCODE_REVIEW_ANTHROPIC_API_KEY` and
@@ -299,7 +372,7 @@ nonempty canonical and legacy environment values. GitHub secrets are separate fr
 `NCODE_REVIEW_BEDROCK_API_KEY` and `NCODE_REVIEW_COPILOT_TOKEN` with the same intended repository visibility as the
 old secrets. GitHub cannot reveal or rename existing secret values, so keep `AWS_BEARER_TOKEN_BEDROCK` available until
 every existing caller has migrated. The separate `COPILOT_PILOT_TOKEN` is used by the pilot workflow, not this action.
-Prefer the inputs: environment variables set on the calling action step are inherited by its other composite steps too.
+Prefer the inputs: a job's environment reaches every step, and an input that is set wins over the environment.
 Copilot checkout file reads currently require a Linux runner. Switch a pilot back to
 `bedrock` or `auto` without removing the Bedrock credential. Copilot premium requests are charged under the token
 owner's entitlement; the existing USD spending limits do not limit them.
