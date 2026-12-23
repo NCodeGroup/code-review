@@ -83,11 +83,14 @@ test('the expression guard flags vars and secrets expressions, wrapped or not, a
     assert.doesNotMatch(withoutComments(good), unresolvableExpression, good);
 });
 
+test("action.yml holds no expression GitHub can't resolve", () => {
+  assert.doesNotMatch(withoutComments(readFileSync(path.join(root, 'action.yml'), 'utf8')), unresolvableExpression);
+});
+
 test('a credential is read from its input and, for the model credentials, the environment, and no step reads vars', () => {
   const text = readFileSync(path.join(root, 'action.yml'), 'utf8');
   assert.doesNotMatch(text, /\bvars\./);
   assert.doesNotMatch(text, /\bsecrets\./);
-  assert.doesNotMatch(withoutComments(text), unresolvableExpression);
   for (const { input, environment } of credentials) {
     const name = envName(input);
     const expression = `inputs.${input} || env.${name} || env.${legacyName(input)}`;

@@ -103,7 +103,7 @@ repository or organization variable of that name, then the default ([README](../
 [ADR-1018](decisions/1018-every-setting-has-one-name-and-one-resolution-and-a-variable-reaches-it-through-one-input.md)).
 A composite action can't read `vars` or `secrets`, so each consumer's `code-review.yml` passes `variables: ${{ toJSON(vars) }}`
 and every credential from its secret once; after that, a setting, a provider or a credential changes in the organization's
-settings alone. This needs a release that has the `variables` input (v1.12.0 on). Do not select a non-default provider for
+settings alone. This needs a release that has the `variables` input (v1.12.1 on). Do not select a non-default provider for
 every repository before the pilot passes.
 
 - **Who:** an organization owner for organization secrets and variables, the Copilot account owner for a personal token,

@@ -20,10 +20,10 @@ inputs:
   variables:
     description: >-
       The repository and organization variables: a caller passes the JSON of its `vars` context (the toJSON function
-      of vars, in a workflow expression). A composite action can't read the `vars`
-      context, so this is how a variable named NCODE_REVIEW_<NAME> sets the setting of that name for every repository
-      that passes it. A setting's value is the first nonempty one of its input, its NCODE_REVIEW_<NAME> environment
-      variable, that variable and its default. A credential is never read from a variable.
+      of vars, in a workflow expression). A composite action can't read the `vars` context, so this is how a variable
+      named NCODE_REVIEW_<NAME> sets the setting of that name for every repository that passes it. A setting's value is
+      the first nonempty one of its input, its NCODE_REVIEW_<NAME> environment variable, that variable and its default.
+      A credential is never read from a variable.
     required: false
     default: ''
   provider:

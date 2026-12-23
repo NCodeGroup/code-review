@@ -110,7 +110,7 @@ To set NCode Review up for an organization or a repository, follow [docs/setup.m
 ### Settings, variables and credentials
 
 Every setting has one name, `NCODE_REVIEW_<NAME>`, and an action input of the same name in kebab case, such as
-`review-forks` and `NCODE_REVIEW_REVIEW_FORKS` (v1.12.0 on; [ADR-1018](docs/decisions/1018-every-setting-has-one-name-and-one-resolution-and-a-variable-reaches-it-through-one-input.md)).
+`review-forks` and `NCODE_REVIEW_REVIEW_FORKS` (v1.12.1 on; [ADR-1018](docs/decisions/1018-every-setting-has-one-name-and-one-resolution-and-a-variable-reaches-it-through-one-input.md)).
 The action uses the first nonempty value of:
 
 1. the input, in the step's `with:`;
@@ -163,7 +163,7 @@ A job's environment reaches every step, the review step's included, so the app's
 their inputs alone. An input that is set wins over the environment.
 
 ```yaml
-      - uses: NCodeGroup/code-review@<release's full commit SHA> # v1.12.0
+      - uses: NCodeGroup/code-review@<release's full commit SHA> # v1.12.1
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
           bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
@@ -176,7 +176,7 @@ their inputs alone. An input that is set wins over the environment.
 
 The `provider` setting follows the resolution order above: set `NCODE_REVIEW_PROVIDER` as a repository or organization
 variable, in the calling job's `env:`, or as the `provider` input. The `variables` input needs a release that has it
-(v1.12.0 on), which the workflow example below pins. The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
+(v1.12.1 on), which the workflow example below pins. The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
 
 | Name | Where to configure it | Purpose |
 |---|---|---|
@@ -250,7 +250,7 @@ jobs:
         with:
           path: base
           persist-credentials: false
-      - uses: NCodeGroup/code-review@f3f57ef6aa488e68377d1a6a634e10500148a164 # v1.12.0
+      - uses: NCodeGroup/code-review@9de18976a998cc6447b7fdb9f00aee0f9fab7ed3 # v1.12.1
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
           bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY || secrets.AWS_BEARER_TOKEN_BEDROCK }}
@@ -261,7 +261,7 @@ jobs:
           approver-private-key: ${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}
           # Reviews a fork's pull request once it isn't a draft; it is never approved (ADR-1013).
           review-forks: true
-          # The settings, from repository and organization variables (v1.12.0 on), and the credentials a provider uses.
+          # The settings, from repository and organization variables (v1.12.1 on), and the credentials a provider uses.
           anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}
           copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
           variables: ${{ toJSON(vars) }}
@@ -283,7 +283,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Record the outcomes
-        uses: NCodeGroup/code-review@f3f57ef6aa488e68377d1a6a634e10500148a164 # v1.12.0
+        uses: NCodeGroup/code-review@9de18976a998cc6447b7fdb9f00aee0f9fab7ed3 # v1.12.1
         with:
           app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
           review-forks: true
