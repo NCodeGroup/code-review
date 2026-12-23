@@ -14,7 +14,7 @@ For an agent working for someone without write access to this repository. First 
 
 - @.github/instructions/project-template.instructions.md — the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. To change one of its rules, override it below or in a listed file.
 - `docs/decisions/` — this project's architecture decision records, and in `project-template/` the template's; read the ones a change touches before deciding otherwise.
-- Project instruction files: add one line for each, `@<path> — what it covers`.
+- @.github/instructions/releasing.instructions.md — rolling a release out to consumer repositories: prove it loads first, a green review job isn't a review, the rules that gate a merge, edits that change only what they should, and checking what you are told.
 
 ## Commands
 
