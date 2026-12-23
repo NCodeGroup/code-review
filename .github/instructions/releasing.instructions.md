@@ -10,14 +10,15 @@ These rules come from the v1.12.0 outage and the v1.12.1 and v1.12.2 rollouts. E
 ## Prove a release loads before a consumer pins it
 
 - A pull request that bumps a consumer's pin never tests the new pin. `pull_request_target` and `issue_comment` run the
-  review workflow from the default branch, so every check on the pull request ran the old release. v1.12.0's `action.yml`
-  failed in "Set up job" with `Unrecognized named-value: 'vars'`, no step of any job that used it ran, and the failure
-  showed only after the rollout pull requests merged.
+  review workflow from the default branch, so every check on the pull request ran the old release. v1.12.0's
+  `action.yml` failed in "Set up job" with `Unrecognized named-value: 'vars'`, no step of any job that used it ran, and
+  the failure showed only after the rollout pull requests merged.
 - Before the first rollout pull request, push a throwaway branch of this repository whose workflow runs on `push` and
   has two jobs, each with a step `if: false` that `uses: NCodeGroup/code-review@<full sha>` with
   `variables: ${{ toJSON(vars) }}`. One job pins the new release and must load. The control pins a release known to fail
   to load, such as v1.12.0 (`f3f57ef6aa488e68377d1a6a634e10500148a164`), and must fail in "Set up job". A control that
-  passes means the probe proves nothing. Delete the branch afterwards. Issue #330 asks for this as a CI job.
+  passes means the probe proves nothing. Delete the branch afterwards.
+- Issue [#330](https://github.com/NCodeGroup/code-review/issues/330) asks for this as a CI job.
 
 ## Roll out and confirm
 
@@ -33,9 +34,10 @@ These rules come from the v1.12.0 outage and the v1.12.1 and v1.12.2 rollouts. E
 ## A green review job isn't a review
 
 - With no provider the job warns `No provider available: ... No review ran, and nothing was charged.` and succeeds, by
-  design ([docs/assurance-case.md](../../docs/assurance-case.md) and
-  [ADR-1015](../../docs/decisions/1015-bedrock-is-the-primary-provider-when-its-key-works.md)). To know a review ran,
-  find `Provider:` in the job's log or the review comment that holds `ncode-review:head=<head sha>`.
+  design: [ADR-1015](../../docs/decisions/1015-bedrock-is-the-primary-provider-when-its-key-works.md) makes Bedrock the
+  primary provider and the Claude API its fallback, and a run where both fail has no provider, which
+  [docs/assurance-case.md](../../docs/assurance-case.md) lists under fail-safe defaults. To know a review ran, find
+  `Provider:` in the job's log or the review comment that holds `ncode-review:head=<head sha>`.
 - A repository that can't read the organization's secrets, such as `planning`, a private repository on GitHub Free,
   holds its own `NCODE_REVIEW_*` variable and secrets, and a change to them there is a change to that repository alone.
 
@@ -51,19 +53,20 @@ These rules come from the v1.12.0 outage and the v1.12.1 and v1.12.2 rollouts. E
   author's approval of their own pull request, so a release that breaks the review job blocks every pull request that
   would repair it. Where no one else with write access can approve, the way out is to open the ruleset for that one pull
   request, and only when the owner has authorized it in the session. Read every rule that applies to the branch, the
-  organization's too, first. Save the
-  ruleset and keep the first copy. Set the required approvals to 0 and turn off the approval of the last push, since
-  with approvals at 0 and the last push still needing one, the merge stays blocked. Make sure no other pull request of
-  the repository has auto-merge on. Merge through the queue, restore the saved ruleset in a `finally`, read it back and
-  compare it with the copy, one repository at a time, and stop on the first mismatch.
+  organization's too, first. Save the ruleset and keep the first copy. Set the required approvals to 0 and turn off the
+  approval of the last push, since with approvals at 0 and the last push still needing one, the merge stays blocked.
+  Make sure no other pull request of the repository has auto-merge on. Merge through the queue, restore the saved
+  ruleset in a `finally`, read it back and compare it with the copy, one repository at a time, and stop on the first
+  mismatch.
 
 ## Make an edit change only what it should
 
 - A bulk edit states what it replaces: it matches the old text exactly, or normalizes it and compares it with the known
   text, and refuses to write when they differ. A rewrap that dropped the word "and" went into 24 pull requests whose
   description called it a rewrap.
-- Refill a comment paragraph greedily to the width of the text around it, never past 120 columns, which project-template's
-  check of rendered files enforces, and never short of it, which the conventions reviewer flags as an uneven fill.
+- Refill a comment paragraph greedily to the width of the text around it, never past 120 columns, which
+  project-template's check of rendered files enforces, and never short of it, which the conventions reviewer flags as
+  an uneven fill.
 - A pull request's description says what its diff does and nothing more.
 
 ## Check what you are told
