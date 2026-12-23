@@ -58,13 +58,36 @@ test("only the options step reads a setting's input, and it hands each one on as
   }
 });
 
+// GitHub evaluates an expression in a description too, and fails to load the action on one it can't resolve.
+// The match runs over the whole text, so an expression wrapped across lines of a folded description is found too.
+const unresolvableExpression = /\$\{\{[\s\S]*?\b(vars|secrets)\b[\s\S]*?\}\}/;
+const withoutComments = (text: string) =>
+  text
+    .split('\n')
+    .filter((l) => !l.trimStart().startsWith('#'))
+    .join('\n');
+
+test('the expression guard flags vars and secrets expressions, wrapped or not, and passes the others', () => {
+  for (const bad of [
+    'description: The variables, as `${{ toJSON(vars) }}`.',
+    'description: >-\n  as `${{ toJSON(\n  secrets) }}`',
+    'description: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}',
+  ])
+    assert.match(withoutComments(bad), unresolvableExpression, bad);
+  for (const good of [
+    'default: ${{ github.token }}',
+    'NCODE_REVIEW_PROVIDER: ${{ steps.options.outputs.provider }}',
+    '# a comment may name ${{ toJSON(vars) }}',
+    'description: The caller passes the toJSON function of vars.',
+  ])
+    assert.doesNotMatch(withoutComments(good), unresolvableExpression, good);
+});
+
 test('a credential is read from its input and, for the model credentials, the environment, and no step reads vars', () => {
   const text = readFileSync(path.join(root, 'action.yml'), 'utf8');
   assert.doesNotMatch(text, /\bvars\./);
   assert.doesNotMatch(text, /\bsecrets\./);
-  // GitHub evaluates an expression in a description too, and fails to load the action on one it can't resolve.
-  for (const line of text.split('\n').filter((l) => !l.trimStart().startsWith('#')))
-    assert.doesNotMatch(line, /\$\{\{[^}]*\b(vars|secrets)\b/, line);
+  assert.doesNotMatch(withoutComments(text), unresolvableExpression);
   for (const { input, environment } of credentials) {
     const name = envName(input);
     const expression = `inputs.${input} || env.${name} || env.${legacyName(input)}`;
