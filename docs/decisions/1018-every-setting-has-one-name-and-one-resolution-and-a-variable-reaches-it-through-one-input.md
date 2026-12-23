@@ -57,8 +57,8 @@ setting or input the README doesn't document.
 ## Consequences
 
 - A setting set as an organization or repository variable takes effect in every consumer whose workflow passes
-  `variables`, and the log says which level supplied it, as `Setting provider is copilot, from the NCODE_REVIEW_PROVIDER
-  variable.`
+  `variables`, and the log says which level supplied it, such as
+  `Setting provider is copilot, from the NCODE_REVIEW_PROVIDER variable.`
 - An organization variable applies to every repository it is visible to, so selecting `copilot` there makes each reviewing
   repository need `copilot-token`, because an explicit provider doesn't fall back (ADR-1017). A repository variable of the
   same name overrides the organization's.

@@ -121,8 +121,8 @@ The action uses the first nonempty value of:
 
 An empty value counts as not set at every level. A repository variable overrides an organization variable of the same
 name, so a variable set once for the organization is followed by every consumer whose workflow passes `variables`. The
-log of the action's first step says where each non-default value came from, such as `Setting provider is copilot, from
-the NCODE_REVIEW_PROVIDER variable.`
+log of the action's first step says where each non-default value came from, such as
+`Setting provider is copilot, from the NCODE_REVIEW_PROVIDER variable.`
 
 | Input | Name | Default |
 |---|---|---|
