@@ -19,6 +19,17 @@ These rules come from the v1.12.0 outage and the v1.12.1 and v1.12.2 rollouts. E
   to load, such as v1.12.0 (`f3f57ef6aa488e68377d1a6a634e10500148a164`), and must fail in "Set up job". A control that
   passes means the probe proves nothing. Delete the branch afterwards. Issue #330 asks for this as a CI job.
 
+## Roll out and confirm
+
+- Dependabot bumps the pin each week and `.github/workflows/code-review-auto-merge.yml` merges a minor or patch bump by
+  itself. Roll a release out by hand only when it can't wait for Dependabot's cooldown, and only when the owner has
+  authorized the exception.
+- Use one branch name for the whole rollout, such as `update-ncode-review-<tag>`, so one query finds every pull request.
+- A rollout is done when the default branches say so, not when the pull requests do. After the last one merges, read
+  `.github/workflows/code-review.yml` on every non-archived repository's default branch, and project-template's
+  `template/.github/workflows/code-review.yml` too, and confirm that both pins are the release's full commit SHA with
+  its tag in the comment.
+
 ## A green review job isn't a review
 
 - With no provider the job warns `No provider available: ... No review ran, and nothing was charged.` and succeeds, by
