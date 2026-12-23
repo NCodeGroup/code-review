@@ -6,4 +6,5 @@
 ### Changed
 
 - Every setting input defaults to empty in `action.yml`, with the defaults held in `src/options.ts`, so an input a caller passes empty falls through to the next level. The effective defaults are unchanged.
+- A job-level `NCODE_REVIEW_<NAME>` environment variable now applies to every setting whose input is empty, including `NCODE_REVIEW_PR_PATH`, `NCODE_REVIEW_BASE_PATH`, `NCODE_REVIEW_REVIEW_FORKS`, `NCODE_REVIEW_APPROVE` and the client and Anthropic IDs, which a release before this one took only from their inputs; a nonempty input still wins.
 - A credential found among the variables is ignored with a warning that doesn't print its value; credentials still come only from their input or, for the Bedrock, Anthropic and Copilot credentials, their environment variable.

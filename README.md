@@ -174,9 +174,10 @@ their inputs alone. An input that is set wins over the environment.
 
 ### Choose the AI provider
 
-The v1.7.0 pin in the workflow example does not support the provider integration below. Before its first release, use a
-full commit SHA containing the integration only in an isolated pilot; afterward, pin a release that includes it.
-The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
+The `provider` setting follows the resolution order above: set `NCODE_REVIEW_PROVIDER` as a repository or organization
+variable, in the calling job's `env:`, or as the `provider` input. The `variables` input needs a release that has it
+(v1.12.0 on), and the v1.7.0 pin in the workflow example below predates the provider integration, so pin a released
+commit SHA that includes both. The remaining pilot and rollout gates are tracked in [#319](https://github.com/NCodeGroup/code-review/issues/319).
 
 | Name | Where to configure it | Purpose |
 |---|---|---|
@@ -186,22 +187,22 @@ The remaining pilot and rollout gates are tracked in [#319](https://github.com/N
 | `NCODE_REVIEW_ANTHROPIC_API_KEY` | GitHub Actions secret | Optional Anthropic API key for `anthropic` or the Anthropic path in `auto`; without it, configure workload identity federation. |
 
 Create only the provider secrets needed, with access limited to the intended repositories. GitHub secrets are not
-automatically environment variables: pass each secret to its action input. For example, on the **existing review
-action step**, a Copilot pilot uses:
+automatically environment variables: pass each secret to its action input. For example, a Copilot pilot creates the
+variable `NCODE_REVIEW_PROVIDER` with the value `copilot` on the pilot repository, and its **existing review action
+step** passes the token and the variables:
 
 ```yaml
-env:
-  NCODE_REVIEW_PROVIDER: copilot
 with:
   app-private-key: ${{ secrets.NCODE_REVIEW_APP_PRIVATE_KEY }}
   copilot-token: ${{ secrets.NCODE_REVIEW_COPILOT_TOKEN }}
+  variables: ${{ toJSON(vars) }}
 ```
 
-For Bedrock, use `NCODE_REVIEW_PROVIDER: bedrock` and `bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY }}`;
-for an Anthropic API key, use `NCODE_REVIEW_PROVIDER: anthropic` and
+For Bedrock, set the variable to `bedrock` and pass `bedrock-api-key: ${{ secrets.NCODE_REVIEW_BEDROCK_API_KEY }}`;
+for an Anthropic API key, set it to `anthropic` and pass
 `anthropic-api-key: ${{ secrets.NCODE_REVIEW_ANTHROPIC_API_KEY }}`. Keep the existing action inputs, triggers, and job
 permissions. Explicit providers fail rather than switch when their credential is missing or refused. To return to
-Bedrock, select `bedrock` and pass its key, or select `auto` for the existing Bedrock-first behavior.
+Bedrock, set the variable to `bedrock` and pass its key, or to `auto` (or delete it) for the existing Bedrock-first behavior.
 
 See [Configure the settings and the AI provider](docs/setup.md#16-configure-the-settings-and-the-ai-provider) for provisioning, migration and pilot
 checks. Copilot consumes the token owner's premium requests; the bot's USD limits do not apply to Copilot.

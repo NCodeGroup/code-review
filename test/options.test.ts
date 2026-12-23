@@ -156,3 +156,9 @@ test('the step runs with nothing set, warns about a credential variable without 
   assert.equal(multiline.status, 1);
   assert.match(multiline.stdout, /::error::The tiers setting must be one line\./);
 });
+
+test('the step fails with a clear error when GITHUB_OUTPUT is missing', () => {
+  const run = runStep({ GITHUB_OUTPUT: '' });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /::error::GITHUB_OUTPUT isn't set\./);
+});

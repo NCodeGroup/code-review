@@ -99,6 +99,7 @@ test('every setting and credential the engine reads from its environment is regi
   ]);
   const read = new Set<string>();
   for (const file of readdirSync(path.join(root, 'src')).filter((f) => f.endsWith('.ts'))) {
+    // env.ts maps the older names and reads only names its callers pass, and options.ts is the registry: neither reads a setting.
     if (file === 'env.ts' || file === 'options.ts') continue;
     for (const [, name = ''] of readFileSync(path.join(root, 'src', file), 'utf8').matchAll(
       /'(N?CODE_REVIEW_[A-Z_]+)'/g,
