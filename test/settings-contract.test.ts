@@ -62,6 +62,9 @@ test('a credential is read from its input and, for the model credentials, the en
   const text = readFileSync(path.join(root, 'action.yml'), 'utf8');
   assert.doesNotMatch(text, /\bvars\./);
   assert.doesNotMatch(text, /\bsecrets\./);
+  // GitHub evaluates an expression in a description too, and fails to load the action on one it can't resolve.
+  for (const line of text.split('\n').filter((l) => !l.trimStart().startsWith('#')))
+    assert.doesNotMatch(line, /\$\{\{[^}]*\b(vars|secrets)\b/, line);
   for (const { input, environment } of credentials) {
     const name = envName(input);
     const expression = `inputs.${input} || env.${name} || env.${legacyName(input)}`;
