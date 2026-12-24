@@ -122,7 +122,7 @@ jobs:
 
       # A public repository's tag is signed through Sigstore's keyless signing; a private one's stays unsigned, since
       # Sigstore's public transparency log would publish its name (the template's ADR-0028).
-      - uses: chainguard-dev/actions/setup-gitsign@6c11b2df20bd863e112f1e122e2b2e07248e8464 # v1.8.6
+      - uses: chainguard-dev/actions/setup-gitsign@eb10cf748eddaeeef43f501a721d60a34ab90e1a # v1.8.7
         if: steps.visibility.outputs.public == 'true'
 
       # gh is git's credential helper for the push only, so no token sits in the checkout's git config. If the push
