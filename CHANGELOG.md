@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-23
+
+### Changed
+
+- v1.12.1 is the first release whose `variables` input loads, so the README's example workflow and the setup runbook pin it, and the `variables` description wraps with the descriptions around it ([#322](https://github.com/NCodeGroup/code-review/issues/322)).
+
+## [1.12.1] - 2026-12-23
+
+### Fixed
+
+- The action loads again. v1.12.0's `action.yml` held a workflow expression in the `variables` input's description, which GitHub evaluates and can't resolve there, so every job that used v1.12.0 failed in "Set up job" with `Unrecognized named-value: 'vars'`. A test now fails on any expression that names `vars` or `secrets` anywhere in the manifest, wrapped across lines or not ([#322](https://github.com/NCodeGroup/code-review/issues/322)).
+
+## [1.12.0] - 2026-12-23
+
+### Added
+
+- Every setting has one canonical name, `NCODE_REVIEW_<NAME>`, and an input of the same name, so the provider, cost ceiling, verification, tiers, synthesis effort, rule checks and shadow settings that were environment-only are inputs too ([ADR-1018](docs/decisions/1018-every-setting-has-one-name-and-one-resolution-and-a-variable-reaches-it-through-one-input.md)).
+- A repository or organization variable named `NCODE_REVIEW_<NAME>` sets the setting of that name for every consumer whose workflow passes `variables: ${{ toJSON(vars) }}`. A setting's value is the first nonempty one of its input, its environment variable, that variable and its default, and the action's first step logs which one supplied each non-default value.
+
+### Changed
+
+- Every setting input defaults to empty in `action.yml`, with the defaults held in `src/options.ts`, so an input a caller passes empty falls through to the next level. The effective defaults are unchanged.
+- A job-level `NCODE_REVIEW_<NAME>` environment variable now applies to every setting whose input is empty, including `NCODE_REVIEW_PR_PATH`, `NCODE_REVIEW_BASE_PATH`, `NCODE_REVIEW_REVIEW_FORKS`, `NCODE_REVIEW_APPROVE` and the client and Anthropic IDs, which a release before this one took only from their inputs; a nonempty input still wins.
+- A credential found among the variables is ignored with a warning that doesn't print its value; credentials still come only from their input or, for the Bedrock, Anthropic and Copilot credentials, their environment variable.
+
+## [1.11.0] - 2026-12-22
+
+### Added
+
+- Opt in to GitHub Copilot or an Anthropic API key with `NCODE_REVIEW_PROVIDER`, while retaining the existing Bedrock-first default.
+- Configure credentials with the `copilot-token` and `anthropic-api-key` inputs, or with `NCODE_REVIEW_COPILOT_TOKEN`, `NCODE_REVIEW_ANTHROPIC_API_KEY` and `NCODE_REVIEW_BEDROCK_API_KEY`.
+- Use `NCODE_REVIEW_` settings alongside the existing `CODE_REVIEW_` aliases. The onboarding script provisions the canonical Bedrock secret while preserving existing legacy grants and rotations.
+- Report Copilot premium requests when available; existing dollar spending ceilings do not limit Copilot usage.
+
+### Changed
+
+- The repository follows project-template v0.227.0 (from v0.213.1): `.template/check-default-branch.mjs` checks the default branch's newest commit for Stop the Line, which `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic` run after the prelude ([project-template ADR-0918](docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md), [project-template ADR-0919](docs/decisions/project-template/0919-a-default-branch-check-that-cant-run-stops-the-line.md)); a plan whose every file lies in one other repository is planned, executed, reviewed, shipped and finished as an outside plan that lands through a draft pull request there ([project-template ADR-0920](docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)); `.template/apply-plan-step.mjs` applies a plan's step in the planning dry run, `.template/read-skill.mjs` reads a skill split into parts as one text and each update writes `.template/template-owned.txt`; the state script prints its computed line as `in-pre-release`, which no script of this repository reads ([project-template ADR-0923](docs/decisions/project-template/0923-the-state-script-names-its-computed-pre-release-line-in-pre-release.md)); `.template/check-markdown.mjs` fails a list item that only links a decision record, so each such item in the decision records names its record's title; `/plan-fable` sizes the work before Fable designs it ([project-template ADR-0922](docs/decisions/project-template/0922-plan-fable-sizes-the-work-before-fable-designs-it-and-keeps-a-stopped-runs-design-on-the-issue.md)); the baseline gives the merge queue to a default-branch ruleset the owner set up ([project-template ADR-0921](docs/decisions/project-template/0921-the-baseline-gives-a-ruleset-of-the-owners-the-merge-gates-queue-merging-as-that-ruleset-allows.md)); the dev container's base names its own Ubuntu release ([project-template ADR-0924](docs/decisions/project-template/0924-a-dev-containers-base-names-its-own-ubuntu-release-never-the-runners.md)); and the plan format and the run, review and planning commands change as the [template's release notes](https://github.com/NCodeGroup/project-template/releases/tag/v0.227.0) list.
+- The repository follows project-template v0.234.0 (from v0.227.0): an outside plan's target is the repository that holds the story's files ([project-template ADR-0925](docs/decisions/project-template/0925-an-outside-plans-target-is-the-repository-that-holds-the-storys-files.md)); the baseline turns off approval settings that block every merge in a default-branch ruleset of the owner's ([project-template ADR-0926](docs/decisions/project-template/0926-the-baseline-turns-off-approval-settings-that-block-every-merge-in-a-ruleset-of-the-owners.md)); a pull request's description lists the issues its plan leaves open; `.template/apply-plan-step.mjs` fails on an edit line in a shape the plan format doesn't give; `.template/Publish-Release.ps1` reads the repository's address again after a failure without a 4xx status; the `/plan-issue` and `/plan-bugfix` Copilot skills read their steps from more parts; and the plan format and the run, review, re-plan, triage and planning commands change as the [template's release notes](https://github.com/NCodeGroup/project-template/releases/tag/v0.234.0) list.
+
 ## [1.10.0] - 2026-12-19
 
 ### Added
@@ -393,7 +432,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The first release: a GitHub composite action that reviews a pull request with reviewers on the Claude Agent SDK and posts the findings as the "Code review" check run, a summary comment and inline threads.
 
-[unreleased]: https://github.com/NCodeGroup/code-review/compare/v1.10.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/code-review/compare/v1.12.2...HEAD
+[1.12.2]: https://github.com/NCodeGroup/code-review/compare/v1.12.1...v1.12.2
+[1.12.1]: https://github.com/NCodeGroup/code-review/compare/v1.12.0...v1.12.1
+[1.12.0]: https://github.com/NCodeGroup/code-review/compare/v1.11.0...v1.12.0
+[1.11.0]: https://github.com/NCodeGroup/code-review/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/NCodeGroup/code-review/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/NCodeGroup/code-review/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/NCodeGroup/code-review/compare/v1.8.0...v1.9.0

@@ -2,11 +2,11 @@
 # Copyright (c) 2026 Marcin Polewski
 # SPDX-License-Identifier: MIT
 #
-# Puts the project's Node.js on PATH in the current bash shell: the node already there when it is the .node-version
-# release, else the one nvs selects.
+# Puts the project's Node.js on PATH in the current bash or zsh shell: the node already there when it is the
+# .node-version release, else the one nvs selects.
 #
 # From the project template; template updates replace this file. It must be sourced, so that nvs and the PATH change
-# stay in your shell: ". ./.template/use-node.sh". Run it in every Bash call that uses node, npm or npx, because each
+# stay in your shell: ". ./.template/use-node.sh". Run it in every shell call that uses node, npm or npx, because each
 # call of a non-interactive shell starts without nvs. It reads the version from the first line of ../.node-version and
 # accepts the node on PATH when "node --version", without its leading v, is that version or starts with it and a dot:
 # 26 accepts 26.1.0, and 26.1 accepts 26.1.4 but not 26.10.0. Otherwise it loads nvs when the shell has no nvs command,
@@ -18,7 +18,8 @@
 # Use-Node.ps1 in this folder applies the same rule and prints the same message, and Initialize-Nvs.ps1 and
 # install-nvs.sh share the nvs home lookup, because each script runs on its own; change them together.
 
-_nvs_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# zsh sets no BASH_SOURCE, and names the sourced file in $0.
+_nvs_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 _nvs_status=0
 _nvs_version="$(head -n1 "$_nvs_dir/../.node-version" 2>/dev/null | tr -d '\r ' || :)"
 _nvs_want="${_nvs_version#v}"
