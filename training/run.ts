@@ -155,7 +155,7 @@ function decisionRecords(checkout: string, repoName: string): Source[] {
   return sources;
 }
 
-function conventionFiles(checkout: string, repoName: string): Source[] {
+export function conventionFiles(checkout: string, repoName: string): Source[] {
   const sources: Source[] = [];
   const instructions = path.join(checkout, '.github', 'instructions');
   if (existsSync(instructions)) {
@@ -191,7 +191,10 @@ function conventionFiles(checkout: string, repoName: string): Source[] {
         kind: 'prompt',
         id: slug(`${folder}-${name}`),
         label: `${repoName} ${folder}/${name}`,
-        text: readFileSync(path.join(dir, name), 'utf8'),
+        text:
+          folder === '.claude/commands'
+            ? readCommand(path.join(dir, name))
+            : readFileSync(path.join(dir, name), 'utf8'),
       });
     }
   }
@@ -206,6 +209,11 @@ function conventionFiles(checkout: string, repoName: string): Source[] {
     }
   }
   return sources;
+}
+
+// A Claude Code command's text whole, also when the checkout split it into parts (the template's ADR-0953).
+function readCommand(file: string): string {
+  return execFileSync('node', [path.join(root, '.template', 'read-skill.mjs'), file], { encoding: 'utf8' });
 }
 
 // Every review comment on a repository's pull requests, as GitHub's REST API lists them. It asks for each page by number
