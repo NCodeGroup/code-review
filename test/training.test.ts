@@ -272,3 +272,13 @@ test('namedTopics returns the topics --topics names and refuses one that is not 
   assert.throws(() => namedTopics('testing,secrets'), /no topic secrets; the topics are /);
   assert.ok(generalizeApiTimeoutMs > 300_000);
 });
+
+test('conventionFiles reads a split review command whole, never its entry alone', async () => {
+  const { conventionFiles } = await import('../training/run.ts');
+  const root = path.resolve(import.meta.dirname, '..');
+  const prompts = conventionFiles(root, 'o/r').filter((source) => source.id.startsWith('claude-commands-review-'));
+  assert.ok(prompts.length > 0);
+  for (const prompt of prompts) assert.doesNotMatch(prompt.text, /^This command is in parts\./m);
+  const entry = prompts.find((source) => source.id === 'claude-commands-review-plan-diff-md');
+  assert.ok(entry && entry.text.length > 8_000);
+});

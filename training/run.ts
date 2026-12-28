@@ -155,7 +155,7 @@ function decisionRecords(checkout: string, repoName: string): Source[] {
   return sources;
 }
 
-function conventionFiles(checkout: string, repoName: string): Source[] {
+export function conventionFiles(checkout: string, repoName: string): Source[] {
   const sources: Source[] = [];
   const instructions = path.join(checkout, '.github', 'instructions');
   if (existsSync(instructions)) {
