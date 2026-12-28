@@ -18,8 +18,9 @@
 # Use-Node.ps1 in this folder applies the same rule and prints the same message, and Initialize-Nvs.ps1 and
 # install-nvs.sh share the nvs home lookup, because each script runs on its own; change them together.
 
-# zsh sets no BASH_SOURCE, and names the sourced file in $0.
-_nvs_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+# zsh sets no BASH_SOURCE, and names the sourced file in $0. What cd prints, as a hook on a change of folder can, is
+# no part of the path.
+_nvs_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd)"
 _nvs_status=0
 _nvs_version="$(head -n1 "$_nvs_dir/../.node-version" 2>/dev/null | tr -d '\r ' || :)"
 _nvs_want="${_nvs_version#v}"
