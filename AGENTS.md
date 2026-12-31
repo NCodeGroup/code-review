@@ -42,13 +42,17 @@ How `/ship-plan` lands a reviewed plan. `integrate`: `pull-request` pushes the p
 - follow-up-label: follow-up
 - gate: ./.template/Test-FileHeaders.ps1 && pnpm run typecheck && pnpm run lint && pnpm test && ./.template/Test-Coverage.ps1
 - protect: none
-- pr-format: none
+- pr-format: AGENTS.md#Pull requests
 - review-bots: ncode-review
 - max-review-rounds: 3
 - board: none
 - planning: none
 - prelude: ./.template/Use-Node.ps1
 - template-feedback: NCodeGroup/project-template
+
+## Pull requests
+
+A pull request's title follows Conventional Commits, `type(scope): description`, like the first line of each commit (ADR-0978 in `docs/decisions/project-template/`): the type is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, the scope is optional and lowercase, and the title has at most 100 characters. Its description says what changes and why in a few sentences, and ends with its `Closes` lines.
 
 ## Conventions
 
