@@ -185,8 +185,7 @@ export function isClosedEvent(event: { action?: string; comment?: unknown; pull_
 type PullRequestLike = NonNullable<Parameters<typeof skipReason>[0]>;
 
 export type RunDecision<P extends PullRequestLike> =
-  | { run: true; command: Command; number: number; pullRequest: P; commentId?: number }
-  | { run: false; reason: string };
+  { run: true; command: Command; number: number; pullRequest: P; commentId?: number } | { run: false; reason: string };
 
 // Whether this run does anything, and what: a command from a writer's comment, or an automatic review, on a pull
 // request that isn't from a fork, or on one that is when `options.reviewForks` is on (an automatic run still skips a
@@ -237,8 +236,7 @@ export async function decideRun<P extends PullRequestLike>(
 }
 
 export type ReviewDecision<P extends PullRequestLike> =
-  | { review: true; pullRequest: P; commentId?: number }
-  | { review: false; reason: string };
+  { review: true; pullRequest: P; commentId?: number } | { review: false; reason: string };
 
 // Whether this run reviews, and which pull request. The early acknowledgement decides with this, through the review
 // step's own decideRun, so a run acknowledges exactly what it goes on to review: a /review comment from a writer, or an

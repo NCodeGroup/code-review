@@ -22,8 +22,7 @@ export type RevertCheck =
 
 // What the results keep of the check, for the summary comment and the check run.
 export type RevertNote =
-  | { verified: true; commit: string; residueFiles: string[] }
-  | { verified: false; commit?: string; reason: string };
+  { verified: true; commit: string; residueFiles: string[] } | { verified: false; commit?: string; reason: string };
 
 // The rollback check runs only on a verified revert, outside the roster, so selection never adds or skips it.
 export const rollbackName = 'rollback';

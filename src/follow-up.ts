@@ -74,8 +74,7 @@ export async function dismissedThreads(
 }
 
 export type FollowUp =
-  | { kind: 'resolve'; thread: ThreadNode; id: string }
-  | { kind: 'reply'; thread: ThreadNode; id: string; body: string };
+  { kind: 'resolve'; thread: ThreadNode; id: string } | { kind: 'reply'; thread: ThreadNode; id: string; body: string };
 
 // A thread's line, while it isn't outdated, is on or next to a line changed since the last review.
 function linesChanged(thread: ThreadNode, changed: Record<string, number[]>): boolean {
